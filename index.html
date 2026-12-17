@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#183e43">
+  <title>月牙堤 | Crescent Tide</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./src/crescent/style.css">
+</head>
+<body>
+  <main id="app" aria-label="月牙堤三维海域"></main>
+  <div id="loading" class="loading">
+    <div class="load-mark" data-icon="waves"></div>
+    <h1>月牙堤</h1><p class="english">CRESCENT TIDE</p>
+    <div class="load-line"><div id="load-progress"></div></div>
+    <p id="load-text">正在唤醒海风</p>
+    <p id="load-error" hidden></p><button id="reload" hidden>重新加载</button>
+  </div>
+  <div id="interface" hidden>
+    <header>
+      <div class="brand"><span class="brand-symbol" data-icon="waves"></span><div><h1>月牙堤</h1><span>CRESCENT TIDE</span></div><span class="brand-tag">逐浪而行</span></div>
+      <nav class="modes" aria-label="探索模式"><button id="mode-free" class="active">自由探索</button><button id="mode-race">浮标挑战</button></nav>
+      <div class="tools">
+        <button class="icon-button" id="sound" aria-label="开启海浪声音" title="海浪声音"><i data-icon="volume-x"></i></button>
+        <button class="icon-button" id="settings-open" aria-label="海域设置" title="海域设置"><i data-icon="settings-2"></i></button>
+        <button class="icon-button desktop" id="fullscreen" aria-label="全屏" title="全屏"><i data-icon="maximize"></i></button>
+      </div>
+    </header>
+    <div class="conditions"><span><i data-icon="sun" id="weather-icon"></i><span id="weather-name">晴朗</span></span><span><i data-icon="wind"></i><b id="wind-label">7.0</b> m/s</span><span><i data-icon="waves"></i><b id="wave-label">0.68</b> m</span></div>
+    <div id="race-hud" hidden><div class="race-time" id="timer">00:00.00</div><div class="race-progress"><span id="checkpoint-label">浮标 01 / 08</span><span id="gate-distance">42 m</span></div><div class="progress-track"><div id="race-progress"></div></div></div>
+    <div id="gate-marker" hidden><span id="gate-number">01</span><div id="gate-metres"></div></div>
+    <div id="toast" role="status"></div>
+    <div id="reticle" aria-hidden="true"></div>
+    <aside id="settings" hidden>
+      <div class="panel-heading"><div><span class="eyebrow">OCEAN CONDITIONS</span><h2>这一刻的海</h2></div><button class="icon-button" id="settings-close" aria-label="关闭设置"><i data-icon="x"></i></button></div>
+      <label class="slider-label" for="time">日光<span id="time-value">15:30</span></label><input id="time" type="range" min="6" max="19" step=".1" value="15.5">
+      <div class="weather-options" role="group" aria-label="天气">
+        <button class="active" data-weather="0" title="晴朗" aria-label="晴朗"><i data-icon="sun"></i></button>
+        <button data-weather="1" title="少云" aria-label="少云"><i data-icon="cloud-sun"></i></button>
+        <button data-weather="2" title="多云" aria-label="多云"><i data-icon="cloud"></i></button>
+        <button data-weather="3" title="阴天" aria-label="阴天"><i data-icon="cloud-rain"></i></button>
+      </div>
+      <label class="slider-label" for="wind">风速<span><output id="wind-value">7.0</output> m/s</span></label><input id="wind" type="range" min="3" max="14" step=".5" value="7">
+      <label class="slider-label" for="chop">浪峰锐度<span id="chop-value">0.90</span></label><input id="chop" type="range" min=".3" max="1.8" step=".05" value=".9">
+      <label class="slider-label" for="swell">近岸浪高<span><output id="swell-value">0.68</output> m</span></label><input id="swell" type="range" min=".2" max="1.8" step=".02" value=".68">
+      <div class="setting-row"><label for="foam">白浪泡沫</label><input id="foam" type="checkbox" role="switch" checked></div>
+      <div class="setting-row"><label for="quality">画质</label><select id="quality"><option value=".55">流畅</option><option value=".75" selected>均衡</option><option value="1">精细</option></select></div>
+      <div class="setting-row"><label for="debug">观测视图</label><select id="debug"><option value="0">真实海域</option><option value="2">波面法线</option><option value="3">泡沫压缩</option><option value="6">光线路径</option><option value="7">折射海底</option><option value="8">水深</option><option value="10">反射权重</option></select></div>
+      <button id="reset-settings" class="text-button"><i data-icon="rotate-ccw"></i>恢复海况</button>
+      <div class="panel-foot"><span>WebGPU / FFT 256² × 4</span><span id="fps">-- FPS</span></div>
+    </aside>
+    <section class="telemetry" aria-label="航行状态">
+      <div id="movement-state">步行</div>
+      <div class="speed"><span id="speed">0</span><span class="speed-unit">km/h</span></div>
+      <div class="speed-bar"><span id="speed-bar"></span></div>
+      <div class="telemetry-meta"><span id="location-label">月牙浅湾</span><span id="distance-travelled">0 m</span></div>
+    </section>
+    <div class="bottom-center">
+      <div id="free-actions"><button class="primary" id="start-race"><i data-icon="flag"></i>开始挑战<i data-icon="arrow-up-right"></i></button></div>
+      <div id="race-actions" hidden><button class="round-tool" id="restart" title="重新开始 (R)" aria-label="重新开始"><i data-icon="rotate-ccw"></i></button></div>
+      <button id="board-toggle" class="item-button" aria-label="使用冲浪板" aria-pressed="false" title="使用冲浪板 (F / 1)"><i data-icon="waves"></i><span>冲浪板<small id="board-state">未使用</small></span><span class="item-status" aria-hidden="true"></span></button>
+      <div class="view-tools">
+        <button class="view-button" id="level-view" title="视线回正" aria-label="视线回正"><i data-icon="compass"></i></button>
+        <button class="view-button" data-control="fast" title="加速 (Shift)" aria-label="加速"><i data-icon="wind"></i></button>
+        <button class="view-button" id="descend" data-control="down" title="下潜 (Ctrl / C)" aria-label="下潜" disabled><i data-icon="arrow-down"></i></button>
+        <button class="view-button" id="ascend" data-control="up" title="跳跃 / 上浮 (空格)" aria-label="跳跃或上浮"><i data-icon="arrow-up"></i></button>
+        <span></span><button class="view-button" id="pause" title="暂停 (Esc)" aria-label="暂停"><i data-icon="pause"></i></button>
+        <button class="view-button" id="reset-position" title="返回起点 (R)" aria-label="返回起点"><i data-icon="rotate-ccw"></i></button>
+      </div>
+    </div>
+    <div class="minimap"><div class="map-head"><span>月牙海域</span><span>N ↑</span></div><canvas id="map" width="400" height="280" aria-label="海湾与浮标地图"></canvas><div class="map-foot"><span id="map-status">自由逐浪</span><span id="best-time">最佳 --:--</span></div></div>
+    <div class="mobile-controls" aria-label="触摸移动"><div><button data-control="left" aria-label="向左"><i data-icon="chevron-left"></i></button><button data-control="right" aria-label="向右"><i data-icon="chevron-right"></i></button></div><div><button data-control="brake" aria-label="后退或减速"><i data-icon="arrow-down"></i></button><button data-control="forward" aria-label="前进"><i data-icon="arrow-up"></i></button></div></div>
+    <div class="credit">Tidewater <span>/</span> DRG Software Solutions LLC <a href="./LICENSE" target="_blank" rel="noopener">MIT</a></div>
+  </div>
+  <dialog id="result">
+    <button class="icon-button dialog-close" id="result-close" aria-label="关闭"><i data-icon="x"></i></button>
+    <div class="result-icon" data-icon="trophy"></div><span class="eyebrow">CRESCENT CHALLENGE</span><h2>这一浪，漂亮。</h2>
+    <div id="result-time">00:00.00</div><p id="result-record">已完成全部 8 个浮标</p>
+    <div class="result-stats"><div><span>航行距离</span><b id="result-distance">0 m</b></div><div><span>最高速度</span><b id="result-speed">0 km/h</b></div></div>
+    <button class="primary" id="again"><i data-icon="rotate-ccw"></i>再逐一浪</button>
+  </dialog>
+  <dialog id="pause-dialog"><span class="eyebrow">TAKE A BREATH</span><h2>海风等你。</h2><button class="primary" id="resume"><i data-icon="play"></i>继续逐浪</button><button class="text-button" id="quit-race">回到自由海域</button></dialog>
+  <script type="module" src="./src/crescent/main.js"></script>
+</body>
+</html>
