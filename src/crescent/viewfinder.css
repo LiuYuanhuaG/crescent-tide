@@ -1,0 +1,57 @@
+#interface[data-camera=true]{background:none}
+#interface[data-camera=true]>:not(#viewfinder,#photo-flash,#toast,.mobile-controls,.bottom-center),
+#interface[data-camera=true] .bottom-center>:not(.view-tools),
+#interface[data-camera=true] .view-tools>:not(#ascend,#descend){display:none}
+#interface[data-camera=true] .mobile-controls,#interface[data-camera=true] .bottom-center{display:none}
+#viewfinder{position:absolute;inset:0;transition:opacity .12s;font-variant-numeric:tabular-nums}
+#viewfinder.raising{opacity:0}
+#viewfinder.grid-on:before{content:"";position:absolute;inset:0;opacity:.48;background:linear-gradient(90deg,transparent calc(100% - 1px),#fff 0) 0 0/33.333333% 100%,linear-gradient(transparent calc(100% - 1px),#fff 0) 0 0/100% 33.333333%}
+.camera-status{position:absolute;top:max(24px,env(safe-area-inset-top));left:max(30px,env(safe-area-inset-left));right:max(30px,env(safe-area-inset-right));display:flex;align-items:center;gap:15px;font-size:13px;text-shadow:0 1px 4px #051213,0 0 12px #071c1bad}
+.focus-mode{border:1px solid currentColor;border-radius:3px;padding:3px 6px;font-size:12px;font-weight:600}
+#camera-count{margin-left:auto;white-space:nowrap}
+#camera-close,#camera-grid,#camera-album,#camera-zoom{background:#0c191c7d;backdrop-filter:blur(10px);border:1px solid #ffffff54}
+#focus-point{position:absolute;left:50%;top:50%;width:58px;height:44px;transform:translate(-50%,-50%);color:#fff;filter:drop-shadow(0 1px 2px #0008);transition:left .1s linear,top .1s linear,color .12s}
+#focus-point i{position:absolute;width:11px;height:11px;border:solid currentColor;border-width:2px 0 0 2px}
+#focus-point i:nth-child(2){right:0;transform:rotate(90deg)}
+#focus-point i:nth-child(3){bottom:0;transform:rotate(-90deg)}
+#focus-point i:last-child{right:0;bottom:0;transform:rotate(180deg)}
+#viewfinder.tracking #focus-point,#viewfinder.tracking .focus-mode{color:#9cff98}
+.camera-controls{position:absolute;bottom:max(30px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:grid;align-items:center;justify-items:center;grid-template-columns:54px 76px 54px;gap:18px 30px}
+#camera-zoom{grid-column:1/-1;display:flex;gap:5px;border-radius:25px;padding:4px}
+#camera-zoom button{padding:0;width:34px;height:34px;border-radius:50%;background:transparent;font-size:13px;font-weight:600}
+#camera-zoom button[aria-pressed=true]{color:#ffdc80;background:#0b1219ad}
+#shutter{width:74px;height:74px;padding:4px;border-radius:50%;background:#0e161940;border:3px solid white;box-shadow:0 1px 9px #0c181960}
+#shutter:before{content:"";display:block;width:100%;height:100%;border-radius:50%;background:white;transition:transform .1s}
+#shutter:active:before{transform:scale(.85)}
+#camera-grid,#camera-album{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;padding:0;overflow:hidden;position:relative}
+#camera-album img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#camera-grid[aria-pressed=true]{color:#ffdc80}
+#camera-grid span{width:20px;height:20px;border:1px solid currentColor;background:linear-gradient(90deg,transparent 5px,currentColor 5px 6px,transparent 6px) 0 0/6px 100%,linear-gradient(transparent 5px,currentColor 5px 6px,transparent 6px) 0 0/100% 6px}
+#interface[data-camera=true] #toast{top:15%;font-size:12px}
+.photo-enlarge{display:block;width:100%;padding:0;cursor:zoom-in}
+#photo-preview{width:100%;height:100dvh;max-width:none;max-height:none;border:none;border-radius:0;padding:0;background:#090d0e;cursor:zoom-out}
+#photo-preview img{display:block;width:100%;height:100%;object-fit:contain}
+#photo-preview .dialog-close{top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));width:40px;height:40px;color:white;background:#0c191c99}
+@media(pointer:coarse){
+  #interface[data-camera=true] .mobile-controls{display:flex;left:16px;right:auto;bottom:18px;gap:6px}
+  #interface[data-camera=true] .mobile-controls>div:first-child{display:none}
+  #interface[data-camera=true][data-grounded=false] .bottom-center{display:flex;left:auto;right:16px;bottom:18px;transform:none}
+  #interface[data-camera=true] .view-tools{color:white;gap:7px}
+  #interface[data-camera=true] .view-tools button,#interface[data-camera=true] .mobile-controls button{width:40px;height:40px;border:1px solid #ffffff60;background:#0c191c7d;color:white;opacity:1}
+  #interface[data-camera=true] .view-tools button:after{position:absolute;bottom:44px;font-size:11px;white-space:nowrap;text-shadow:0 1px 3px #000}
+  #interface[data-camera=true] #ascend:after{content:"上浮"}
+  #interface[data-camera=true] #descend:after{content:"下潜"}
+  .camera-controls{bottom:max(78px,env(safe-area-inset-bottom))}
+}
+@media(max-width:650px){
+  .camera-status{left:16px;right:16px;top:max(16px,env(safe-area-inset-top));gap:9px;font-size:11px}
+  .focus-mode{font-size:10px}.camera-controls{gap:14px 20px}#shutter{width:68px;height:68px}
+  #focus-point{width:42px;height:34px}
+}
+@media(max-height:530px) and (orientation:landscape){
+  .camera-status{top:12px;left:20px;right:20px}
+  .camera-controls{bottom:50%;left:auto;right:max(16px,env(safe-area-inset-right));transform:translateY(50%);grid-template-columns:74px;gap:10px}
+  #camera-zoom{position:absolute;right:84px;flex-direction:column}
+  #camera-album,#camera-grid{width:40px;height:40px}
+  #interface[data-camera=true] #toast{top:19%}
+}
