@@ -31,6 +31,8 @@ original additions. They reuse this build's procedural meshes and existing rende
 
 The subset in `vendor/lucide/` is Lucide v1.8.0, ISC license.
 The complete license is in `vendor/lucide/LICENSE`.
+The backpack icon was additionally adapted from the upstream Lucide
+`icons/backpack.svg` on 2026-12-17 under the same ISC license.
 
 ## Published Techniques
 

@@ -65,3 +65,14 @@ test('surface swimming follows wave height without unintended diving at a neutra
     assert.ok(Math.abs(p.position.y + 1.65 - height - .24) < 1e-9);
   }
 });
+test('down-wave slopes add momentum while sustained carving sheds speed', () => {
+  const flat=make(()=>-10),down=make(()=>-10),turn=make(()=>-10);
+  for(const p of [flat,down,turn])p.reset({x:0,z:30,yaw:0},true);
+  for(let i=0;i<120;i++){
+    flat.update(1/60,{forward:1},water);
+    down.update(1/60,{forward:1},{height:0,nx:0,nz:.35});
+    turn.update(1/60,{forward:1,turn:1},water);
+  }
+  assert.ok(down.speed>flat.speed+.5);assert.ok(down.flow>.5);
+  assert.ok(turn.speed<flat.speed);assert.ok(turn.carve>0);
+});

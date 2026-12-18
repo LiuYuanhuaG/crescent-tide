@@ -4,6 +4,8 @@ export const COURSE = Object.freeze([
   { x: 12, z: 21 }, { x: -45, z: 38 }
 ].map(Object.freeze));
 export const START = Object.freeze({ x: -108, z: 111, yaw: 2.09 });
+export const RETURN_COURSE = Object.freeze([4, 3, 2, 1, 0, 7, 6, 5].map(i => COURSE[i]));
+export const RETURN_START = Object.freeze({ x: 137, z: 44, yaw: -Math.atan2(25, 20) });
 export const GATE_RADIUS = 8;
 export const formatTime = seconds => {
   const ticks = Math.max(0, Math.floor(seconds * 100));
@@ -17,8 +19,15 @@ export function segmentDistance(px, pz, ax, az, bx, bz) {
 }
 export class Race {
   constructor(best = null) { this.best = Number.isFinite(best) && best > 0 ? best : null; this.reset(); }
-  reset() { this.state = 'free'; this.elapsed = 0; this.index = 0; this.distance = 0; this.topSpeed = 0; }
-  start() { this.reset(); this.state = 'racing'; }
+  reset() {
+    this.state = 'free'; this.elapsed = 0; this.index = 0; this.distance = 0; this.topSpeed = 0;
+    this.course = COURSE; this.practice = false; this.route = 'classic';
+    this.score = 0; this.combo = 0; this.lastGateTime = -Infinity; this.lastGateScore = 0;
+  }
+  start({ practice = false, route = 'classic' } = {}) {
+    this.reset(); this.state = 'racing'; this.practice = practice; this.route = route;
+    this.course = route === 'return' ? RETURN_COURSE : COURSE;
+  }
   pause() { if (this.state === 'racing') this.state = 'paused'; }
   resume() { if (this.state === 'paused') this.state = 'racing'; }
   update(dt, previous, position, speed, eligible = true) {
@@ -26,13 +35,18 @@ export class Race {
     this.elapsed += dt;
     this.distance += Math.hypot(position.x - previous.x, position.z - previous.z);
     this.topSpeed = Math.max(this.topSpeed, speed);
-    if (!eligible) return null;
-    const gate = COURSE[this.index];
-    if (segmentDistance(gate.x, gate.z, previous.x, previous.z, position.x, position.z) > GATE_RADIUS) return null;
+    if (!eligible) { this.combo = 0; return null; }
+    if (this.elapsed - this.lastGateTime > 14) this.combo = 0;
+    const gate = this.course[this.index];
+    const distance = segmentDistance(gate.x, gate.z, previous.x, previous.z, position.x, position.z);
+    if (distance > GATE_RADIUS) return null;
+    this.combo = Math.min(4, this.combo + 1);
+    this.lastGateScore = Math.round((100 + (1 - distance / GATE_RADIUS) * 100 + Math.min(14, speed) * 6) * this.combo);
+    this.score += this.lastGateScore; this.lastGateTime = this.elapsed;
     this.index++;
-    if (this.index === COURSE.length) {
+    if (this.index === this.course.length) {
       this.state = 'finished';
-      this.record = this.best === null || this.elapsed < this.best;
+      this.record = !this.practice && this.route === 'classic' && (this.best === null || this.elapsed < this.best);
       if (this.record) this.best = this.elapsed;
       return 'finished';
     }

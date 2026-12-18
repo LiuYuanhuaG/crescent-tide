@@ -23,7 +23,8 @@ import Right from '../../vendor/lucide/icons/chevron-right.js';
 import Up from '../../vendor/lucide/icons/arrow-up.js';
 import Down from '../../vendor/lucide/icons/arrow-down.js';
 import Trophy from '../../vendor/lucide/icons/trophy.js';
-const icons={'waves':Waves,'wind':Wind,'sun':Sun,'cloud-sun':CloudSun,'cloud':Cloud,'cloud-rain':CloudRain,'settings-2':Settings,'maximize':Maximize,'volume-2':Volume,'volume-x':Muted,'pause':Pause,'play':Play,'rotate-ccw':Reset,'x':X,'flag':Flag,'arrow-up-right':ArrowUpRight,'camera':Camera,'compass':Compass,'eye':Eye,'chevron-left':Left,'chevron-right':Right,'arrow-up':Up,'arrow-down':Down,'trophy':Trophy};
+import Backpack from '../../vendor/lucide/icons/backpack.js';
+const icons={'backpack':Backpack,'waves':Waves,'wind':Wind,'sun':Sun,'cloud-sun':CloudSun,'cloud':Cloud,'cloud-rain':CloudRain,'settings-2':Settings,'maximize':Maximize,'volume-2':Volume,'volume-x':Muted,'pause':Pause,'play':Play,'rotate-ccw':Reset,'x':X,'flag':Flag,'arrow-up-right':ArrowUpRight,'camera':Camera,'compass':Compass,'eye':Eye,'chevron-left':Left,'chevron-right':Right,'arrow-up':Up,'arrow-down':Down,'trophy':Trophy};
 export function setIcon(element,name) {
   const icon=createElement(icons[name] || Waves,{'aria-hidden':'true'});
   element.replaceChildren(icon);

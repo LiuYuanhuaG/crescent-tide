@@ -19,6 +19,7 @@ export class Player {
     this.boardEquipped = board; this.mode = board ? 'surf' : 'walk';
     this.diveDepth = 0; this.grounded = !board; this.jumpHeld = false;
     this.waterHeight = 0; this.depth = 0; this.steps = 0;
+    this.flow = 0; this.carve = 0; this.turnAmount = 0;
   }
   toggleBoard() {
     this.boardEquipped = !this.boardEquipped;
@@ -48,12 +49,16 @@ export class Player {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     if (this.mode === 'surf') {
       const nx = water.nx || 0, nz = water.nz || 0;
-      const slope = (nx * s + nz * c) * 1.5;
-      const thrust = forward > 0 ? (input.fast ? 4.5 : 3) + slope : 0;
+      const slope = clamp(nx * s + nz * c, -.6, .6);
+      this.flow = damp(this.flow, Math.max(0, slope) * 2.5, 3, dt);
+      this.turnAmount = damp(this.turnAmount, turn, 5, dt);
+      this.carve = Math.abs(turn) * clamp(this.speed / 8, 0, 1);
+      const thrust = (forward > 0 ? (input.fast ? 4.5 : 3) : 0) + slope * 4.2;
       this.speed = clamp(this.speed + (thrust - this.speed * (forward < 0 ? 2.5 : .16)
-        - this.speed * this.speed * .015) * dt, 0, input.fast ? 14 : 11);
+        - this.speed * this.speed * .015 - this.carve * .7) * dt, 0, input.fast ? 14 : 11);
       this.vx = s * this.speed; this.vz = c * this.speed;
     } else {
+      this.flow = 0; this.carve = 0; this.turnAmount = 0;
       const maxSpeed = this.mode === 'walk' ? (input.fast ? 5.6 : 3.1) : (input.fast ? 2.8 : 1.8);
       const n = Math.max(1, Math.hypot(forward, strafe));
       const vx = (s * forward - c * strafe) / n * maxSpeed;

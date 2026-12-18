@@ -42,3 +42,24 @@ test('nearby moving board causes smooth avoidance; dry habitats are hidden', () 
   assert.ok(Math.abs(a.fish[0].x - b.fish[0].x) < 1);
   assert.ok(new FishSimulation(() => 1).fish.every(f => !f.visible));
 });
+test('quiet underwater observation triggers a repeatable sardine vortex; surfing disturbs it', () => {
+  const sim=new FishSimulation(floorAt),s=sim.schools[6];
+  const quiet={x:s.x+10,y:-3,z:s.z,speed:0,mode:'swim'};
+  for(let i=0;i<100;i++)sim.update(.1,quiet);
+  assert.ok(s.vortex>.7);assert.ok(s.eventRemaining>0);assert.ok(s.alert<.1);
+  const paused=structuredClone(sim.fish);sim.update(0,quiet);assert.deepEqual(sim.fish,paused);
+  for(let i=0;i<20;i++)sim.update(.1,{x:s.cx,y:1,z:s.cz,speed:9,mode:'surf'});
+  assert.ok(s.alert>.6);assert.ok(s.vortex<.4);
+  let reformed=false;
+  for(let i=0;i<500;i++){sim.update(.1,quiet);if(s.vortex>.7&&s.alert<.2)reformed=true;}
+  assert.ok(reformed);
+});
+test('slow swimming causes less avoidance than a fast board', () => {
+  const calm=new FishSimulation(floorAt),fast=new FishSimulation(floorAt);
+  const f=calm.fish[0],p={x:f.x+3,y:f.y,z:f.z};
+  for(let i=0;i<20;i++){
+    calm.update(.1,{...p,speed:.5,mode:'swim'});
+    fast.update(.1,{...p,speed:9,mode:'surf'});
+  }
+  assert.ok(Math.abs(calm.fish[0].fleeX)<Math.abs(fast.fish[0].fleeX));
+});

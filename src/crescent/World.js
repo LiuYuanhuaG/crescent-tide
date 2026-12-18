@@ -1,6 +1,10 @@
 import * as E from '../engine/index.js';
 import { Material, ShaderModule, UniformBlock, Texture, ComputeKernel, commonModule } from '../engine/webgpu.js';
 import { COURSE } from './Race.js';
+import { STATION } from './Observations.js';
+import { makeBoard, makeCamera } from './Equipment.js';
+import { makeArms, makeBody } from './Character.js';
+export { setBoardSkin } from './Equipment.js';
 
 export const shoreZ = x => -30 + .0008 * x * x;
 export function heightAt(x, z) {
@@ -103,12 +107,6 @@ fn cloudsShadow( xz: vec2f ) -> f32 {
 function piece(parent, geometry, material, x=0, y=0, z=0) {
   const m = new E.Mesh(geometry, material); m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true; parent.add(m); return m;
 }
-function bar(parent, a, b, radius, material) {
-  const A = new E.Vector3(...a), B = new E.Vector3(...b), d=B.clone().sub(A);
-  const mesh=piece(parent,new E.CylinderGeometry(radius,radius,d.length(),8),material);
-  mesh.position.copy(A.add(B).multiplyScalar(.5));
-  mesh.quaternion.setFromUnitVectors(new E.Vector3(0,1,0),d.normalize()); return mesh;
-}
 
 export function buildWorld(scene, terrain, sim) {
   const colliders=[];
@@ -121,13 +119,15 @@ v.normal = normalize( vec3f( n.x, 1.0, n.y ) );`,
     surface: /* wgsl */`
 let h = in.P.y;
 let wet = shoreSimSample( in.P.xz );
-let ripple = sin( in.P.z * 8.0 + sin( in.P.x * 0.6 ) * 0.8 ) * 0.04;
-let grain = hash21( in.P.xz * 120.0 ) * 0.035;
+let duneNoise = perlin2( in.P.xz * 0.18 );
+let ripple = sin( in.P.z * 5.8 + duneNoise * 2.4 ) * 0.012;
+let grain = ( hash21( in.P.xz * 160.0 ) - 0.5 ) * 0.025;
 let grass = smoothstep( 2.0, 5.5, h ) * ( 0.6 + perlin2( in.P.xz * 0.045 ) * 0.4 );
-s.albedo = mix( vec3f( 0.58, 0.52, 0.37 ) + ripple + grain, vec3f( 0.17, 0.25, 0.12 ), grass );
+s.albedo = mix( vec3f( 0.59, 0.54, 0.43 ) + ripple + grain + duneNoise * 0.025, vec3f( 0.18, 0.27, 0.16 ), grass );
 let damp = max( wet.y, smoothstep( 0.25, -0.2, h ) );
 s.albedo *= 1.0 - damp * 0.38;
-s.roughness = mix( 0.98, 0.26, damp );
+s.roughness = mix( 0.96, 0.42, damp );
+s.normal = normalize( s.normal + vec3f( sin( in.P.x * 94.0 ), 0.0, sin( in.P.z * 87.0 ) ) * 0.025 );
 let foam = shoreSimSandFoam( in.P.xz, wet, h );
 s.albedo = mix( s.albedo, vec3f( 0.85 ), foam );`
   });
@@ -136,10 +136,22 @@ s.albedo = mix( s.albedo, vec3f( 0.85 ), foam );`
   const white = new Material({name:'chalk white',color:0xe0e5da,roughness:.68});
   const red = new Material({name:'signal coral',color:0xb64832,roughness:.6});
   const dark = new Material({name:'painted iron',color:0x243d3c,roughness:.55,metalness:.3});
-  const wood = new Material({name:'pier timber',color:0x6e6456,roughness:.85,
-    surface:'s.albedo *= 0.86 + 0.14 * sin( in.P.z * 15.0 + sin( in.P.x * 8.0 ) );'});
-  const stone = new Material({name:'coastal rock',color:0x747d72,roughness:.95,
-    surface:'s.albedo *= 0.85 + perlin2( in.P.xz * 1.4 ) * 0.23;'});
+  const wood = new Material({name:'pier timber',color:0x7d8174,roughness:.85,
+    surface: /* wgsl */`
+let grain = sin( in.P.x * 92.0 + perlin2( in.P.xz * vec2f( 4.0, 0.5 ) ) * 8.0 );
+let seams = smoothstep( 0.42, 0.49, abs( fract( ( in.P.z + 23.0 ) / 0.42 ) - 0.5 ) );
+s.albedo *= 0.82 + grain * 0.09 - seams * 0.12;
+let damp = 1.0 - smoothstep( 0.1, 1.5, in.P.y );
+s.albedo *= 1.0 - damp * 0.27;
+s.roughness = mix( 0.86, 0.52, damp );`});
+  const stone = new Material({name:'coastal rock',color:0x78847c,roughness:.95,
+    surface: /* wgsl */`
+let rockNoise = perlin2( in.P.xz * 1.4 );
+let crack = smoothstep( 0.015, 0.06, abs( sin( in.P.x * 3.0 + rockNoise * 5.0 ) ) );
+s.albedo *= 0.76 + rockNoise * 0.23 + crack * 0.1;
+let algae = ( 1.0 - smoothstep( -0.6, 0.9, in.P.y ) ) * ( 0.5 + rockNoise * 0.4 );
+s.albedo = mix( s.albedo, vec3f( 0.10, 0.18, 0.09 ), algae );
+s.roughness = mix( 0.94, 0.56, algae );`});
   // A small working lighthouse and timber jetty are entirely primitive geometry.
   const lighthouse = new E.Group(); lighthouse.position.set(123,heightAt(123,-52),-52); scene.add(lighthouse);
   piece(lighthouse,new E.CylinderGeometry(3.8,5.2,1.3,32),stone,0,.65);
@@ -168,6 +180,32 @@ s.albedo = mix( s.albedo, vec3f( 0.85 ), foam );`
     96,(rampStart+1.725)/2-.08,-29.5);
   ramp.rotation.x=-Math.atan2(rampRise,13);
   colliders.push({x:123,z:-52,radius:5.2,top:heightAt(123,-52)+21});
+  const station = new E.Group();
+  station.position.set(STATION.x,heightAt(STATION.x,STATION.z),STATION.z);
+  scene.add(station);
+  const stationGreen = new Material({name:'observation station enamel',color:0x376c5f,roughness:.48});
+  for(const x of [-1.05,1.05]) piece(station,new E.BoxGeometry(.14,2.2,.16),wood,x,1.1);
+  piece(station,new E.BoxGeometry(2.5,1.15,.14),stationGreen,0,1.65);
+  piece(station,new E.BoxGeometry(2.2,.055,.02),white,0,2.08,.085);
+  piece(station,new E.BoxGeometry(1.25,.07,.025),white,.35,1.78,.085);
+  piece(station,new E.BoxGeometry(.9,.04,.025),white,.18,1.56,.085);
+  const emblem=piece(station,new E.SphereGeometry(1,12,8),white,-.7,1.7,.1);
+  emblem.scale.set(.22,.11,.035);
+  const tail=piece(station,new E.ConeGeometry(.11,.2,3),white,-.94,1.7,.1);
+  tail.rotation.z=-Math.PI/2;
+  piece(station,new E.BoxGeometry(2.7,.12,.8),wood,0,2.3);
+  piece(station,new E.CylinderGeometry(.075,.075,.18,8),red,1.04,2.48);
+  colliders.push({x:STATION.x,z:STATION.z,radius:.9,top:station.position.y+2.4});
+  const shellGeo=new E.SphereGeometry(1,8,5);
+  const shellMat=new Material({name:'shell fragments',color:0xe5ded1,roughness:.73});
+  const shells=new E.InstancedMesh(shellGeo,shellMat,96),shellPose=new E.Object3D();
+  for(let i=0;i<96;i++){
+    const x=48+(i*37%92),z=shoreZ(x)-4-(i*13%24);
+    shellPose.position.set(x,heightAt(x,z)+.025,z);
+    shellPose.scale.set(.035+(i%4)*.012,.018,.05+(i%3)*.015);
+    shellPose.rotation.set(0,i*2.4,0);shellPose.updateMatrix();shells.setMatrixAt(i,shellPose.matrix);
+  }
+  shells.instanceMatrix.needsUpdate=true;shells.castShadow=false;scene.add(shells);
   // Deterministic rock clusters on the two headlands.
   for(let i=0;i<34;i++){
     const side=i%2?1:-1, x=side*(169+(i*17%60)), z=shoreZ(x)+(i*13%24)-5;
@@ -203,59 +241,26 @@ s.albedo = mix( s.albedo, vec3f( 0.85 ), foam );`
     }
     return floor;
   };
-  return {ground,landMat,colliders,walkHeightAt};
-}
-
-function makeBoard(parent) {
-  const root=new E.Group();parent.add(root);
-  const deck=new Material({name:'ivory surfboard',color:0xf0eee0,roughness:.28,clearcoat:.5});
-  const coral=new Material({name:'surfboard stripe',color:0xcb6346,roughness:.35});
-  const black=new Material({name:'neoprene',color:0x172c2b,roughness:.85});
-  const board=piece(root,new E.SphereGeometry(1,40,16),deck,0,.06);board.scale.set(.43,.085,1.55);
-  const stripe=piece(root,new E.BoxGeometry(.12,.015,2.6),coral,0,.137);stripe.rotation.x=-.012;
-  piece(root,new E.BoxGeometry(.065,.27,.35),black,0,-.12,-1);
-  return root;
+  return {ground,landMat,colliders,walkHeightAt,station};
 }
 
 export function makeSurfer(scene) {
   const root=new E.Group(); scene.add(root);
   const board=makeBoard(root);
-  const suit=new Material({name:'sea green wetsuit',color:0x375e59,roughness:.8});
-  const black=new Material({name:'neoprene',color:0x172c2b,roughness:.85});
-  const skin=new Material({name:'surfer skin',color:0xb78160,roughness:.88});
-  const person=new E.Group();root.add(person);
-  bar(person,[-.14,.18,-.48],[-.25,.58,-.22],.095,skin);
-  bar(person,[-.25,.58,-.22],[0,.88,0],.13,black);
-  bar(person,[.14,.18,.45],[.27,.57,.33],.095,skin);
-  bar(person,[.27,.57,.33],[0,.88,0],.13,black);
-  const torso=piece(person,new E.SphereGeometry(1,12,10),suit,0,1.12,0);torso.scale.set(.24,.38,.18);torso.rotation.z=.13;
-  piece(person,new E.SphereGeometry(.16,14,12),skin,.05,1.65,.02);
-  const hair=piece(person,new E.SphereGeometry(.166,12,8,0,Math.PI*2,0,Math.PI*.48),black,.05,1.7,.02);
-  bar(person,[-.18,1.35,0],[-.55,1.18,.2],.07,suit);
-  bar(person,[-.55,1.18,.2],[-.82,1.22,.36],.055,skin);
-  bar(person,[.2,1.35,0],[.55,1.27,-.16],.07,suit);
-  bar(person,[.55,1.27,-.16],[.8,1.34,-.26],.055,skin);
-  return {root,person,board};
+  return {root,board};
 }
 
-export function makeFirstPersonRig(scene) {
+export function makeFirstPersonRig(scene,viewTexture) {
   const root=new E.Group();scene.add(root);
-  const skin=new Material({name:'first person hands',color:0xb78160,roughness:.78});
-  const suit=new Material({name:'first person sleeves',color:0x375e59,roughness:.82});
-  const arms=[-1,1].map(side=>{
-    const arm=new E.Group();root.add(arm);
-    bar(arm,[side*.13,0,.13],[side*.035,-.04,-.33],.061,suit);
-    bar(arm,[side*.035,-.04,-.33],[0,-.01,-.62],.048,skin);
-    const hand=piece(arm,new E.SphereGeometry(1,12,8),skin,0,0,-.66);
-    hand.scale.set(.055,.035,.10);
-    arm.position.set(side*.32,-.45,-.15);
-    return arm;
-  });
+  const arms=makeArms(root);
   const heldBoard=makeBoard(root);
   heldBoard.position.set(.68,-.72,-.42);heldBoard.rotation.set(.12,0,-.25);
   heldBoard.scale.setScalar(.8);
+  const cameraProp=makeCamera(root,viewTexture);
+  cameraProp.position.set(.42,-.29,-.82);
+  cameraProp.visible=false;
   root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});
-  return {root,arms,heldBoard};
+  return {root,arms,heldBoard,cameraProp,body:makeBody(scene)};
 }
 
 export function makeGates(scene) {

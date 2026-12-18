@@ -23,11 +23,18 @@ import { Spray } from '../fx/Spray.js';
 import { Underwater } from '../post/Underwater.js';
 import { PostFX } from '../post/PostFX.js';
 import { updateCameraVelocity } from '../post/CameraVelocity.js';
-import { makeTerrain, heightAt, shoreZ, PanoramaClouds, buildWorld, makeSurfer, makeFirstPersonRig, makeGates } from './World.js';
-import { Race, COURSE, START, formatTime } from './Race.js';
+import { makeTerrain, heightAt, shoreZ, PanoramaClouds, buildWorld, makeSurfer, makeFirstPersonRig, makeGates, setBoardSkin } from './World.js';
+import { Race, COURSE, START, RETURN_START, formatTime } from './Race.js';
 import { hydrateIcons, setIcon } from './icons.js';
 import { MarineLife } from './Fish.js';
 import { Player, BEACH_START, EYE_HEIGHT } from './Player.js';
+import { Observations, BOARD_SKINS, STATION, evaluatePhoto } from './Observations.js';
+import { SPECIES } from './FishSimulation.js';
+import { Journal } from './Journal.js';
+import { Inventory, QUICK_SLOTS } from './Inventory.js';
+import { InventoryUI } from './InventoryUI.js';
+import { poseArms, poseBody } from './Character.js';
+import { Viewfinder, encodePhoto, lensFov } from './Viewfinder.js';
 
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -43,6 +50,10 @@ class CrescentTide {
     let best=null;
     try { best=Number(localStorage.getItem('crescent-tide-best-v1')); } catch {}
     this.race=new Race(best);
+    let storage=null;try{storage=window.localStorage;}catch{}
+    this.observations=new Observations(storage);
+    this.inventory=new Inventory(storage,this.observations.data.started);
+    this.photoMode=false;this.photoPending=false;this.lastShutter=-Infinity;
     this.position=new E.Vector3(BEACH_START.x,0,BEACH_START.z);
     this.totalDistance=0;this.pitch=-.04;
     this.keys=new Set();this.touch=new Set();this.paused=false;
@@ -90,8 +101,6 @@ class CrescentTide {
     this.world=buildWorld(this.scene,this.terrain,this.sim);
     this.player=new Player(this.position,this.world.walkHeightAt,this.world.colliders);
     this.surfer=makeSurfer(this.scene);this.gates=makeGates(this.scene);
-    this.firstPerson=makeFirstPersonRig(this.scene);
-    this.surfer.person.visible=false;
     this.engine.onResize.push(()=>this.updateFov());
     this.updateFov();
     this.wakeBody={
@@ -122,18 +131,35 @@ class CrescentTide {
     this.scene.add(this.breakers.mesh);
     this.underwater=new Underwater({depthTexture:this.sr.sceneRT.depthTexture,maskTexture:this.sr.waterMaskTexture,query:this.query,caustics:this.caustics,fft:this.fft});
     this.post=new PostFX(this.engine,{sceneRenderer:this.sr,camera:this.camera,underwater:this.underwater,clouds:this.clouds,sunDir:this.atmosphere.sunDir});
+    this.firstPerson=makeFirstPersonRig(this.scene,this.post.beauty.texture);
     this.post.autoExposure.enabled.value=0;
     this.post.motionBlur.shutter.value=0;
     this.post.flare.strength.value=.16;
     this.post.params.grain.value=.006;this.post.params.vignette.value=.18;
     this.post.setScale(.75);G.exposure.value=.55;G.time.value=this.simTime;
     this.applySettings();
+    this.journal=new Journal(this.observations,{
+      close:()=>this.closeJournal(),
+      skin:id=>{if(this.observations.setSkin(id))this.applyBoardSkin();},
+      race:options=>{this.closeJournal();this.startRace(options);},
+    });
+    this.backpack=new InventoryUI(this.inventory,{
+      close:()=>this.closeBackpack(),
+      slot:index=>this.selectSlot(index),
+      use:id=>{this.closeBackpack();this.useItem(id,this.inventory.activeItem===id);},
+      sync:()=>{this.equipmentKey=null;this.syncEquipment();},
+      canUseCamera:()=>this.race.state==='free',
+    });
+    this.applyBoardSkin();
+    this.viewfinder=new Viewfinder(this);
     this.bind();
     await this.progress(56,'正在编译海水与阳光');
     this.post._build();this.post._outW=0;
     await GPU.pipelinesReady();
     await this.progress(76,'正在计算折射与水下焦散');
-    this.frame(1/60,false);
+    // Include stowed equipment and out-of-view body meshes in the loading-screen warmup.
+    this.engine.meshRenderer.precompiling=true;
+    try{this.frame(1/60,false);}finally{this.engine.meshRenderer.precompiling=false;}
     await GPU.pipelinesReady();
     await GPU.queue.onSubmittedWorkDone();
     await this.progress(92,'海风就绪');
@@ -151,6 +177,8 @@ class CrescentTide {
     this.clouds.uniforms.fields.coverage.value=WEATHER[s.weather].coverage;
     this.atmosphere.mieScale.value=WEATHER[s.weather].haze;
     this.post.setScale(s.quality);
+    $('comfort').checked=this.observations.data.comfort;
+    $('droplets').checked=this.observations.data.droplets;
     $('wind-label').textContent=s.wind.toFixed(1);$('wave-label').textContent=s.swell.toFixed(2);
     $('wind-value').value=s.wind.toFixed(1);$('chop-value').textContent=s.chop.toFixed(2);$('swell-value').value=s.swell.toFixed(2);
     $('time-value').textContent=this.clockLabel(s.time);
@@ -162,23 +190,43 @@ class CrescentTide {
   bind(){
     const canvas=this.engine.canvas;
     window.addEventListener('keydown',e=>{
+      if(this.journal.preview.open)return;
       if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+      if(e.target.closest?.('button')&&['Enter','Space'].includes(e.code)){
+        if(e.repeat)e.preventDefault();
+        return;
+      }
       if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Escape','ControlLeft','ControlRight'].includes(e.code))e.preventDefault();
       if(e.repeat)return;
+      const slotMatch=/^(?:Digit|Numpad)([1-5])$/.exec(e.code);
+      if($('backpack').open){
+        if(e.code==='Escape'||e.code==='KeyB'){e.preventDefault();this.closeBackpack();}
+        else if(slotMatch){e.preventDefault();this.closeBackpack();this.selectSlot(Number(slotMatch[1])-1);}
+        return;
+      }
+      if($('journal').open){if(e.code==='Escape'||e.code==='KeyL'){e.preventDefault();this.closeJournal();}return;}
+      if(e.code==='KeyB'&&!this.paused&&!$('result').open){this.openBackpack();return;}
+      if(e.code==='KeyL'&&!this.paused&&!$('result').open){this.openJournal();return;}
       if(this.paused&&e.code!=='Escape')return;
+      if(!$('settings').hidden&&e.code!=='Escape')return;
+      if(slotMatch){e.preventDefault();this.selectSlot(Number(slotMatch[1])-1);return;}
       this.keys.add(e.code);
-      if(e.code==='KeyR')this.race.state==='racing'?this.startRace():this.resetPosition();
-      if(e.code==='KeyF'||e.code==='Digit1')this.toggleBoard();
+      if(e.code==='KeyR')this.race.state==='racing'?this.restartRace():this.resetPosition();
+      if(e.code==='KeyF')this.toggleBoard();
+      if(e.code==='KeyQ')this.toggleCamera();
+      if(e.code==='KeyE'&&!this.photoMode)this.interactStation();
+      if(e.code==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();this.requestPhoto();}
       if(e.code==='Escape'){
         if($('result').open){this.freeMode();return;}
         if(!$('settings').hidden){$('settings').hidden=true;$('settings-open').setAttribute('aria-expanded','false');return;}
+        if(this.photoMode&&!this.paused){this.toggleCamera();return;}
         if(this.paused)this.resume();else this.pause();
       }
       if(e.code==='KeyM')this.toggleSound();
     });
     window.addEventListener('keyup',e=>this.keys.delete(e.code));
-    window.addEventListener('blur',()=>{this.keys.clear();this.touch.clear();if(this.race.state==='racing')this.pause();});
-    document.addEventListener('visibilitychange',()=>{if(document.hidden&&this.race.state==='racing')this.pause();});
+    window.addEventListener('blur',()=>{this.keys.clear();this.touch.clear();if(this.ready&&!this.paused)this.pause();});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden&&this.ready&&!this.paused)this.pause();});
     document.querySelectorAll('[data-control]').forEach(b=>{
       b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);this.touch.add(b.dataset.control);});
       const release=()=>this.touch.delete(b.dataset.control);
@@ -187,6 +235,7 @@ class CrescentTide {
     let pointer=null;
     canvas.addEventListener('pointerdown',e=>{
       if(this.paused||!$('settings').hidden||$('result').open)return;
+      if(document.pointerLockElement===canvas&&this.photoMode&&e.button===0){this.requestPhoto();return;}
       canvas.focus();pointer={x:e.clientX,y:e.clientY,id:e.pointerId,moved:0,type:e.pointerType};
       if(document.pointerLockElement!==canvas)canvas.setPointerCapture(e.pointerId);
     });
@@ -198,7 +247,10 @@ class CrescentTide {
       pointer.moved+=Math.abs(dx)+Math.abs(dy);
       pointer.x=e.clientX;pointer.y=e.clientY;
     });
-    canvas.addEventListener('pointerup',()=>{
+    canvas.addEventListener('pointerup',e=>{
+      if(this.photoMode&&pointer?.type==='mouse'&&pointer.moved<5&&e.button===0){
+        pointer=null;this.requestPhoto();return;
+      }
       if(pointer?.type==='mouse'&&pointer.moved<5&&!this.paused&&canvas.requestPointerLock){
         if(canvas.hasPointerCapture(pointer.id))canvas.releasePointerCapture(pointer.id);
         try{const pending=canvas.requestPointerLock();pending?.catch(()=>{});}catch{}
@@ -210,15 +262,17 @@ class CrescentTide {
     document.addEventListener('pointerlockchange',()=>{
       if(document.pointerLockElement!==canvas){this.keys.clear();pointer=null;}
     });
-    $('start-race').onclick=()=>this.startRace();$('mode-race').onclick=()=>this.startRace();
-    $('mode-free').onclick=()=>this.freeMode();$('restart').onclick=()=>this.startRace();
+    $('start-race').onclick=()=>this.openJournal('equipment');$('mode-race').onclick=()=>this.openJournal('equipment');
+    $('mode-free').onclick=()=>this.freeMode();$('restart').onclick=()=>this.restartRace();
     $('pause').onclick=()=>this.pause();$('resume').onclick=()=>this.resume();
     $('pause-dialog').addEventListener('cancel',e=>{e.preventDefault();this.resume();});
     $('quit-race').onclick=()=>this.freeMode();
     $('result').addEventListener('cancel',e=>{e.preventDefault();this.freeMode();});
-    $('result-close').onclick=()=>this.freeMode();$('again').onclick=()=>this.startRace();
-    $('reset-position').onclick=()=>{if(this.race.state==='racing')this.startRace();else this.resetPosition();};
-    $('board-toggle').onclick=()=>this.toggleBoard();
+    $('result-close').onclick=()=>this.freeMode();$('again').onclick=()=>this.restartRace();
+    $('reset-position').onclick=()=>{if(this.race.state==='racing')this.restartRace();else this.resetPosition();};
+    $('backpack-open').onclick=()=>this.openBackpack();
+    $('station-interact').onclick=()=>this.interactStation();
+    $('journal-open').onclick=()=>this.openJournal();
     $('level-view').onclick=()=>{this.pitch=0;};
     $('settings-open').onclick=()=>{this.unlockPointer();this.keys.clear();$('settings').hidden=!$('settings').hidden;$('settings-open').setAttribute('aria-expanded',!$('settings').hidden);};
     $('settings-close').onclick=()=>{$('settings').hidden=true;$('settings-open').setAttribute('aria-expanded','false');};
@@ -236,6 +290,10 @@ class CrescentTide {
       if(id==='quality')this.post.setScale(this.settings.quality);
     });
     $('foam').onchange=()=>{this.settings.foam=$('foam').checked;this.surface.foamCoverage.value=this.settings.foam?1:0;};
+    for(const key of ['comfort','droplets'])$(key).onchange=()=>{
+      this.observations.setPreference(key,$(key).checked);
+      if(key==='comfort')this.updateFov();
+    };
     $('debug').onchange=()=>{this.water.debugMode.value=Number($('debug').value);};
     document.querySelectorAll('[data-weather]').forEach(b=>b.onclick=()=>{
       this.settings.weather=Number(b.dataset.weather);
@@ -250,51 +308,162 @@ class CrescentTide {
     };
   }
   updateFov(){
-    this.camera.fov=this.camera.aspect<1?90:76;
+    this.camera.fov=this.photoMode?lensFov(this.camera.aspect,this.viewfinder.zoom):(this.camera.aspect<1?90:76);
     this.camera.updateProjectionMatrix();
   }
   look(dx,dy,sensitivity){
     if(this.paused||$('result').open||!$('settings').hidden)return;
+    if(this.photoMode)sensitivity/=this.viewfinder.zoom;
     this.yaw-=dx*sensitivity;
     this.pitch=clamp(this.pitch-dy*sensitivity,-1.38,1.38);
   }
   unlockPointer(){if(document.pointerLockElement)document.exitPointerLock();}
   toggleBoard(){
-    if(this.paused||this.race.state==='finished')return;
-    this.player.toggleBoard();this.syncEquipment();
+    this.useItem('board',this.inventory.activeItem==='board');
+  }
+  canEquip(id){
+    if(id==='camera'&&!this.observations.data.started){this.toast('防水相机在栈桥观察站');return false;}
+    if(id==='camera'&&this.race.state!=='free'){this.toast('挑战中不可使用相机');return false;}
+    return true;
+  }
+  selectSlot(index){
+    if(this.paused||this.race.state==='finished'||this.photoPending)return;
+    if(!Number.isInteger(index)||index<0||index>=QUICK_SLOTS)return;
+    this.inventory.cameraOwned=this.observations.data.started;
+    if(!this.canEquip(this.inventory.slots[index]))return;
+    if(this.inventory.select(index))this.applyEquipment();
+  }
+  useItem(id,stow=false){
+    if(this.paused||this.race.state==='finished'||this.photoPending)return;
+    this.inventory.cameraOwned=this.observations.data.started;
+    if(!stow&&!this.canEquip(id))return;
+    if(stow)this.inventory.stow();
+    else if(!this.inventory.equip(id))return;
+    this.applyEquipment();
+  }
+  applyEquipment(){
+    const board=this.inventory.activeItem==='board';
+    if(this.player.boardEquipped!==board)this.player.toggleBoard();
+    this.photoMode=this.inventory.activeItem==='camera';
+    this.updateFov();this.syncEquipment();
   }
   syncEquipment(){
     const active=this.player.boardEquipped;
-    const key=`${active}:${this.player.mode}`;
+    this.inventory.cameraOwned=this.observations.data.started;
+    const key=`${active}:${this.player.mode}:${this.photoMode}:${this.observations.data.started}:${this.race.state}:${this.inventory.slots.join(',')}:${this.inventory.selectedSlot}:${this.inventory.activeItem}`;
     if(key===this.equipmentKey)return;
     this.equipmentKey=key;
-    const button=$('board-toggle');
-    button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
-    button.setAttribute('aria-label',active?'收起冲浪板':'使用冲浪板');
-    button.title=active?'收起冲浪板 (F / 1)':'使用冲浪板 (F / 1)';
-    $('board-state').textContent=active?(this.player.mode==='surf'?'使用中':'已准备'):'未使用';
+    this.backpack.sync(this.race.state==='free',this.player.mode);
     $('descend').disabled=this.player.mode!=='swim';
     $('ascend').disabled=this.player.mode==='surf';
     $('ascend').title=this.player.mode==='walk'?'跳跃 (空格)':'上浮 (空格)';
     $('interface').dataset.grounded=String(this.player.mode==='walk');
+    this.viewfinder.sync(this.photoMode);
   }
-  resetPosition(forRace=false){
+  toggleCamera(){
+    this.useItem('camera',this.inventory.activeItem==='camera');
+  }
+  openBackpack(){
+    if($('result').open||$('pause-dialog').open||$('journal').open)return;
+    this.unlockPointer();this.keys.clear();this.touch.clear();
+    $('settings').hidden=true;$('settings-open').setAttribute('aria-expanded','false');
+    this.paused=true;this.race.pause();
+    this.inventory.cameraOwned=this.observations.data.started;
+    this.backpack.render();
+    if(!$('backpack').open)$('backpack').showModal();
+  }
+  closeBackpack(){
+    if($('backpack').open)$('backpack').close();
+    this.paused=false;this.race.resume();this.keys.clear();this.touch.clear();
+    this.syncEquipment();
+    this.engine.canvas.focus({preventScroll:true});
+  }
+  openJournal(tab='records'){
+    if($('result').open||$('pause-dialog').open||$('backpack').open)return;
+    this.unlockPointer();this.keys.clear();this.touch.clear();
+    $('settings').hidden=true;$('settings-open').setAttribute('aria-expanded','false');
+    this.paused=true;this.race.pause();
+    this.journal.tab=tab;this.journal.render();
+    if(!$('journal').open)$('journal').showModal();
+  }
+  closeJournal(){
+    if($('journal').open)$('journal').close();
+    this.paused=false;this.race.resume();this.keys.clear();this.touch.clear();
+    if(this.photoMode){this.viewfinder.updateAlbum();this.engine.canvas.focus({preventScroll:true});}
+  }
+  applyBoardSkin(){
+    const skin=BOARD_SKINS.find(s=>s.id===this.observations.data.skin)||BOARD_SKINS[0];
+    setBoardSkin(this.surfer.board,skin.color);setBoardSkin(this.firstPerson.heldBoard,skin.color);
+    this.backpack?.setBoardColor(skin.color);
+  }
+  interactStation(){
+    if(this.paused||this.race.state!=='free')return;
+    const event=this.observations.interact(this.position,this.player.mode);
+    if(event==='started'){
+      this.toast('已领取防水相机 · 第一项记录：浅湾鲷鱼');this.chime(750);
+      this.syncEquipment();
+    }else if(event==='completed'){
+      this.applyBoardSkin();this.chime(1100);this.toast('海湾观察完成 · 银潮板面与暮色返航已开放');
+      this.openJournal('equipment');
+    }else if(event)this.openJournal();
+  }
+  requestPhoto(){
+    if(!this.photoMode||this.paused||this.photoPending||performance.now()-this.lastShutter<350)return;
+    this.lastShutter=performance.now();this.photoPending=true;$('shutter').disabled=true;
+  }
+  photoView(){
+    return {x:this.camera.position.x,y:this.camera.position.y,z:this.camera.position.z,
+      yaw:this.yaw,pitch:this.pitch,fov:this.camera.fov,aspect:this.camera.aspect,
+      underwater:this.camera.position.y<G.cameraWaterHeight.value-.12};
+  }
+  evaluatePhoto(){
+    return evaluatePhoto(this.marineLife.simulation.fish,this.photoView(),
+      {heightAt,colliders:this.world.colliders,pier:true});
+  }
+  capturePhoto(){
+    try{
+      const result=this.evaluatePhoto(),image=encodePhoto(this.engine.canvas);
+      const event=this.observations.record(result,image);
+      this.viewfinder.updateAlbum();
+      this.lastPhoto=result;this.eventSound('shutter');
+      $('photo-flash').classList.remove('expose');void $('photo-flash').offsetWidth;$('photo-flash').classList.add('expose');
+      const title=result.vortex?'银色旋涡':SPECIES[result.species]?.name;
+      this.toast(title?`${title} · 清晰度 ${result.score}${event==='progress'?' · 新观察已记录':''}`:'已存入相册');
+      if(event==='progress')this.chime(870);
+      if(this.observations.storageWarning)this.toast('照片已拍摄，本地空间不足或存储不可用；关闭后可能无法保留');
+    }catch(error){console.warn('Photo capture failed',error);this.toast('照片未能保存，请稍后重试');}
+    finally{this.photoPending=false;$('shutter').disabled=false;}
+  }
+  resetPosition(forRace=false,start=null){
     clearTimeout(this.toastTimer);$('toast').classList.remove('show');
-    this.player.reset(forRace?START:BEACH_START,forRace);
+    this.player.reset(start||(forRace?START:BEACH_START),forRace);
+    this.inventory.stow();this.photoMode=false;
+    if(forRace)this.inventory.equip('board');
+    this.updateFov();
     this.pitch=forRace?-.08:-.04;this.keys.clear();this.touch.clear();
     this.height=0;this.lastHeight=undefined;this.lastHeightTime=undefined;
     this.lastHeightVersion=-1;this.verticalSpeed=0;this.syncEquipment();
   }
-  startRace(){
+  restartRace(){this.startRace({practice:this.race.practice,route:this.race.route});}
+  startRace(options={}){
+    if(options.route==='return'&&!this.observations.data.completed){this.toast('完成海湾观察后开放返航路线');return;}
+    if($('journal').open)this.closeJournal();
     for(const d of [$('result'),$('pause-dialog')])if(d.open)d.close();
-    this.paused=false;this.resetPosition(true);this.race.start();this.syncMode();this.updateGateColors();
-    this.toast('出发，追上第一道海风');this.chime(520);
+    this.photoMode=false;this.updateFov();this.paused=false;
+    this.race.start(options);this.resetPosition(true,options.route==='return'?RETURN_START:START);
+    if(options.route==='return'){
+      this.settings.time=17.2;this.settings.wind=9;this.settings.swell=.9;this.settings.weather=1;
+      for(const key of ['time','wind','swell'])$(key).value=this.settings[key];
+      this.applySettings();
+    }
+    this.syncMode();this.syncEquipment();this.updateGateColors();
+    this.toast(options.practice?'自由练习 · 沿浮标熟悉海湾':options.route==='return'?'暮色返航 · 新的浮标顺序':'出发，追上第一道海风');this.chime(520);
   }
   freeMode(){
     this.race.reset();this.paused=false;
     clearTimeout(this.toastTimer);$('toast').classList.remove('show');
     for(const d of [$('result'),$('pause-dialog')])if(d.open)d.close();
-    this.syncMode();this.updateGateColors();
+    this.syncMode();this.syncEquipment();this.updateGateColors();
   }
   syncMode(){
     const race=this.race.state!=='free';
@@ -302,6 +471,7 @@ class CrescentTide {
     $('mode-free').setAttribute('aria-pressed',!race);$('mode-race').setAttribute('aria-pressed',race);
     $('race-hud').hidden=!race;$('free-actions').hidden=race;$('race-actions').hidden=!race;
     $('map-status').textContent=race?'逐浪计时':'自由探索';
+    $('observation-hud').hidden=race;
   }
   pause(){
     if(this.paused||$('result').open)return;
@@ -310,7 +480,8 @@ class CrescentTide {
   resume(){this.paused=false;this.race.resume();if($('pause-dialog').open)$('pause-dialog').close();this.keys.clear();}
   updateGateColors(){
     this.gates.forEach((gate,i)=>{
-      const active=this.race.state!=='free'&&i===this.race.index,done=this.race.state!=='free'&&i<this.race.index;
+      const active=this.race.state!=='free'&&this.race.course[this.race.index]===COURSE[i],
+        done=this.race.state!=='free'&&this.race.course.slice(0,this.race.index).includes(COURSE[i]);
       gate.accent.uniforms.color.value.setHex(active?0xf2c26a:done?0x45645e:0x90b6af);
       gate.accent.uniforms.emissive.value.setHex(active?0x58441b:0x031310);
       gate.arch.visible=!done&&this.race.state!=='free';
@@ -329,6 +500,7 @@ class CrescentTide {
     const arrowTurn=Number(this.keys.has('ArrowLeft'))-Number(this.keys.has('ArrowRight'));
     const side=Number(this.keys.has('KeyD')||this.touch.has('right'))-Number(this.keys.has('KeyA')||this.touch.has('left'));
     const q=this.waterSample();
+    const oldMode=this.player.mode,oldSteps=this.player.steps;
     this.player.update(dt,{
       forward:Number(f)-Number(brake),strafe:surf?0:side,
       turn:surf?Number(left)-Number(right):arrowTurn,
@@ -336,20 +508,27 @@ class CrescentTide {
       down:this.keys.has('ControlLeft')||this.keys.has('ControlRight')||this.keys.has('KeyC')||this.touch.has('down'),
       pitch:this.pitch,
     },q);
+    if(this.ready&&oldMode!==this.player.mode&&this.player.mode!=='walk'){
+      this.eventSound('splash');
+      this.spray.emit(new E.Vector3(this.position.x,q.height+.08,this.position.z),new E.Vector3(0,1.4,0),12,.035,0);
+    }
+    if(this.player.mode==='walk'&&Math.floor(oldSteps/.9)!==Math.floor(this.player.steps/.9))
+      this.eventSound(this.player.depth>.1?'wade':'step');
     this.totalDistance+=Math.hypot(this.position.x-prev.x,this.position.z-prev.z);
     const event=this.race.update(dt,prev,this.position,this.speed,this.player.mode==='surf');
-    if(event==='checkpoint'){this.updateGateColors();this.toast(`浮标 ${String(this.race.index).padStart(2,'0')} 已通过`);this.chime(600+this.race.index*60);}
+    if(event==='checkpoint'){this.updateGateColors();this.toast(`浮标 ${String(this.race.index).padStart(2,'0')} · +${this.race.lastGateScore} · 连续 ×${this.race.combo}`);this.chime(600+this.race.index*60);}
     if(event==='finished')this.finish();
     this.syncEquipment();
   }
   finish(){
     this.updateGateColors();this.player.stop();this.unlockPointer();this.chime(1050);
-    $('result-time').textContent=formatTime(this.race.elapsed);
-    $('result-record').textContent=this.race.record?'个人新纪录，海风为你记下。':'已完成全部 8 个浮标';
+    $('result-time').textContent=this.race.practice?`${this.race.score} 分`:formatTime(this.race.elapsed);
+    $('result-record').textContent=this.race.practice?'自由练习完成，不计入计时纪录':this.race.record?'个人新纪录，海风为你记下。':this.race.route==='return'?'暮色返航完成':'已完成全部 8 个浮标';
     $('result-distance').textContent=Math.round(this.race.distance)+' m';
     $('result-speed').textContent=(this.race.topSpeed*3.6).toFixed(1)+' km/h';
+    $('result-score').textContent=this.race.score;
     $('race-progress').style.width='100%';$('checkpoint-label').textContent='全部浮标已通过';$('gate-distance').textContent='';
-    try{localStorage.setItem('crescent-tide-best-v1',String(this.race.best));}catch{}
+    if(this.race.record)try{localStorage.setItem('crescent-tide-best-v1',String(this.race.best));}catch{}
     $('result').showModal();
   }
   waterSample(){
@@ -378,28 +557,34 @@ class CrescentTide {
     this.surfer.root.rotation.set(clamp(nx*sin+nz*cos,-.35,.35),this.yaw,clamp(-nx*cos+nz*sin,-.25,.25),'YXZ');
     this.surfer.root.visible=this.player.mode==='surf';
     const walking=this.player.mode==='walk',swimming=this.player.mode==='swim';
-    const bob=walking&&this.player.grounded?Math.sin(this.player.steps*7)*Math.min(.025,this.speed*.008):0;
+    const stable=this.observations.data.comfort||this.photoMode;
+    const bob=!stable&&walking&&this.player.grounded?Math.sin(this.player.steps*7)*Math.min(.025,this.speed*.008):0;
     this.target.set(this.position.x,this.position.y+EYE_HEIGHT+bob,this.position.z);
     this.camera.position.copy(this.target);
     const cp=Math.cos(this.pitch);
     this.cameraTarget.set(this.camera.position.x+sin*cp,this.camera.position.y+Math.sin(this.pitch),this.camera.position.z+cos*cp);
-    this.camera.lookAt(this.cameraTarget);this.camera.updateMatrixWorld();
+    this.camera.lookAt(this.cameraTarget);
+    if(!stable&&this.player.mode==='surf')this.camera.rotateZ(-this.player.turnAmount*.035);
+    this.camera.updateMatrixWorld();
     const rig=this.firstPerson;
     rig.root.position.copy(this.camera.position);rig.root.quaternion.copy(this.camera.quaternion);
-    rig.heldBoard.visible=walking;
-    rig.arms.forEach((arm,i)=>{
-      const side=i?1:-1,phase=this.player.steps*4+i*Math.PI;
-      arm.visible=swimming||(walking&&i===1);
-      arm.position.set(side*(swimming?.32:.5),-.45+(swimming?Math.sin(phase)*.08:0),-.15);
-      arm.rotation.set(swimming?Math.sin(phase)*.3:0,swimming?side*(.3+Math.cos(phase)*.18):0,side*.1);
-    });
+    const lifting=this.photoMode&&this.viewfinder.lift(rig);
+    rig.root.visible=!this.photoPending&&(!this.photoMode||lifting);
+    rig.heldBoard.visible=walking&&this.player.boardEquipped&&!this.photoMode;
+    rig.cameraProp.visible=lifting;
+    if(rig.root.visible)poseArms(rig,{walking,swimming,photoMode:lifting,boardEquipped:this.player.boardEquipped,
+      steps:this.player.steps,time:G.time.value});
+    poseBody(rig.body,{position:this.position,yaw:this.yaw,surfing:this.player.mode==='surf',board:this.surfer.root,
+      steps:this.player.steps,speed:this.speed,visible:!this.photoPending&&!this.photoMode&&!swimming});
     this.gates.forEach((gate,i)=>{
       const wave=this.query.cpuValid?this.query.get(this.gateSlot+i).height:0;
       gate.group.position.y=damp(gate.group.position.y,Number.isFinite(wave)?wave:0,4,dt);
     });
     if(this.player.mode==='surf'&&this.speed>3&&!this.paused){
       const sprayP=new E.Vector3(this.position.x-sin*.9,this.height+.1,this.position.z-cos*.9);
-      this.spray.emit(sprayP,new E.Vector3(-sin*1.2,.8,-cos*1.2),Math.max(1,Math.floor(this.speed*.3)),.025,0);
+      const side=this.player.turnAmount;
+      this.spray.emit(sprayP,new E.Vector3(-sin*1.2+cos*side*2,.8,-cos*1.2-sin*side*2),
+        Math.max(1,Math.floor(this.speed*(.2+this.player.carve*.35)*(this.settings.quality<.6?.6:1))),.025,0);
     }
   }
   sun(dt){
@@ -435,7 +620,7 @@ class CrescentTide {
     this.query.setCamera(this.camera.position.x,this.camera.position.z);
     this.query.setPoint(this.boardSlot,this.position.x,this.position.z);
     COURSE.forEach((p,i)=>this.query.setPoint(this.gateSlot+i,p.x,p.z));
-    this.marineLife.update(simDt,{x:this.position.x,z:this.position.z,speed:this.speed});
+    this.marineLife.update(simDt,{x:this.position.x,y:this.camera.position.y,z:this.position.z,speed:this.speed,mode:this.player.mode});
     this.query.update();
     if(this.query.cpuValid){
       const h=this.query.cpu[0];if(Number.isFinite(h)){G.cameraWaterHeight.value=h;G.cameraUnderwater.value=this.camera.position.y<h-.05?1:0;}
@@ -444,14 +629,22 @@ class CrescentTide {
     this.breakers.update(this.camera);this.spray.update();this.environment.update(simDt);
     this.lod.update(this.camera);updateCameraVelocity(this.camera);
     this.post.lens.update(simDt,this.camera.position.y<G.cameraWaterHeight.value);
+    this.post.lens.duration=3.5;
+    if(!this.observations.data.droplets||this.photoMode)this.post.lens.wet.value=0;
     this.post.flare.setDepthHeight(this.sr.sceneRT.height);
     this.post.flare.update(this.camera,dt,{aboveWater:this.camera.position.y>G.cameraWaterHeight.value});
     this.post.beginFrame();this.underwater.updateCamera(this.camera);
     this.shadows.render(this.scene,this.engine.meshRenderer,this.shadows.update(this.camera,G.sunDir.value));
     this.sr.render();this.post.flare.kernel.dispatch(1);
     this.post.render();this.post.endFrame();GPU.submit();
+    if(this.photoPending)this.capturePhoto();
     if(interactive)this.hud(dt);
-    if(this.audio)this.audio.gain.gain.setTargetAtTime(this.soundOn?(this.camera.position.y<G.cameraWaterHeight.value?.07:.13):0,this.audio.ctx.currentTime,.4);
+    if(this.audio){
+      const under=this.camera.position.y<G.cameraWaterHeight.value,c=this.audio.ctx.currentTime;
+      this.audio.gain.gain.setTargetAtTime(this.soundOn&&!this.paused?(under?.07:.13):0,c,.2);
+      this.audio.filter.frequency.setTargetAtTime(under?360:1800+this.speed*65,c,.2);
+      this.audio.windGain.gain.setTargetAtTime(this.soundOn&&!this.paused&&this.player.mode==='surf'?this.speed*.005+this.player.carve*.03:0,c,.2);
+    }
   }
   hud(dt){
     this.uiAcc=(this.uiAcc||0)+dt;
@@ -462,20 +655,51 @@ class CrescentTide {
     $('location-label').textContent=this.player.mode==='walk'?'月牙海岸':this.camera.position.y<this.height-.05?'月牙水下':'月牙浅湾';
     $('movement-state').textContent=this.player.mode==='surf'?'冲浪':this.player.mode==='walk'?(this.player.depth>.1?'涉水':'步行'):this.camera.position.y<this.height-.05?'潜泳':'游泳';
     $('fps').textContent=Math.round(this.fps)+' FPS';
+    if(this.photoMode){this.viewfinder.update(this.evaluatePhoto());return;}
     $('best-time').textContent='最佳 '+(this.race.best?formatTime(this.race.best).slice(0,-3):'--:--');
-    $('timer').textContent=formatTime(this.race.elapsed);
+    $('timer').textContent=this.race.practice?`${this.race.score} 分`:formatTime(this.race.elapsed);
     const racing=this.race.state==='racing'||this.race.state==='paused';
     $('gate-marker').hidden=!racing;
     if(racing){
-      const p=COURSE[this.race.index],dist=Math.hypot(p.x-this.position.x,p.z-this.position.z),num=String(this.race.index+1).padStart(2,'0');
+      const p=this.race.course[this.race.index],dist=Math.hypot(p.x-this.position.x,p.z-this.position.z),num=String(this.race.index+1).padStart(2,'0');
       $('checkpoint-label').textContent=`浮标 ${num} / 08`;$('gate-distance').textContent=Math.round(dist)+' m';
       $('race-progress').style.width=this.race.index/COURSE.length*100+'%';
       $('gate-number').textContent=num;$('gate-metres').textContent=Math.round(dist)+' m';
-      const v=new E.Vector3(p.x,5+this.gates[this.race.index].group.position.y,p.z).project(this.camera);
+      const v=new E.Vector3(p.x,5+this.gates[COURSE.indexOf(p)].group.position.y,p.z).project(this.camera);
       const marker=$('gate-marker');marker.style.left=clamp((v.x*.5+.5)*100,8,92)+'%';marker.style.top=clamp((-.5*v.y+.5)*100,32,72)+'%';
       if(v.z<0||v.z>1)marker.hidden=true;
     }
+    this.observationHud(racing);
     this.drawMap();
+  }
+  observationHud(racing){
+    const o=this.observations,obj=o.objective,distance=Math.hypot(obj.x-this.position.x,obj.z-this.position.z);
+    $('objective-title').textContent=obj.title;$('objective-detail').textContent=obj.detail;
+    $('objective-distance').textContent=Math.round(distance)+' m';
+    const stage={station:'准备',bream:'01',mackerel:'02',vortex:'03',return:'归航',complete:'已收录'}[o.stage];
+    $('objective-stage').textContent='海湾观察 / '+stage;
+    const records=[o.data.best.bream?.score>=50,o.data.best.mackerel?.score>=50,!!o.data.vortex];
+    $('observation-hud').querySelectorAll('.objective-progress span').forEach((span,i)=>span.classList.toggle('done',records[i]));
+    const near=o.nearStation(this.position,this.player.mode);
+    $('station-interact').hidden=!near||racing;
+    $('start-race').hidden=near;
+    $('station-action').textContent=!o.data.started?'领取防水相机':o.hasAllRecords&&!o.data.completed?'提交观察记录':'查看观察日志';
+    const marker=$('objective-marker');marker.hidden=racing||o.data.completed||this.photoMode;
+    if(!marker.hidden){
+      const land=o.stage==='station'||o.stage==='return';
+      const v=new E.Vector3(obj.x,land?heightAt(obj.x,obj.z)+2.7:.9,obj.z).project(this.camera);
+      marker.style.left=clamp((v.x*.5+.5)*100,9,91)+'%';marker.style.top=clamp((-.5*v.y+.5)*100,36,65)+'%';
+      marker.hidden=v.z<0||v.z>1;
+      $('objective-marker-label').textContent=land?'栈桥观察站':'观察海域';$('objective-marker-distance').textContent=Math.round(distance)+' m';
+    }
+    const surfing=this.player.mode==='surf';
+    $('surf-feedback').hidden=!surfing;
+    $('surf-state').textContent=this.player.carve>.25?'压弯':this.player.flow>.16?`顺浪 +${Math.round(this.player.flow*20)}%`:'逐浪';
+    $('surf-score').textContent=racing?`${this.race.score} 分${this.race.combo?' / ×'+this.race.combo:''}`:'';
+    const school=this.marineLife.simulation.schools[6];
+    if(o.stage==='vortex'&&!racing&&Math.hypot(this.position.x-school.cx,this.position.z-school.cz)<22){
+      $('objective-detail').textContent=school.alert>.25?'鱼群受到惊动，正在散开':school.vortex>.7?'银色旋涡正在形成':school.calmTime>0?'鱼群正在靠拢，保持安静':'潜入水下，缓慢靠近鱼群';
+    }
   }
   drawMap(){
     const canvas=$('map'),ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
@@ -492,12 +716,17 @@ class CrescentTide {
       ctx.stroke();
     }
     ctx.strokeStyle=land?'#365d5570':'#e4eee35c';ctx.lineWidth=1;ctx.setLineDash([4,6]);ctx.beginPath();ctx.moveTo(mx(START.x),mz(START.z));
-    COURSE.forEach(p=>ctx.lineTo(mx(p.x),mz(p.z)));ctx.stroke();ctx.setLineDash([]);
+    this.race.course.forEach(p=>ctx.lineTo(mx(p.x),mz(p.z)));ctx.stroke();ctx.setLineDash([]);
     COURSE.forEach((p,i)=>{
-      const active=this.race.state!=='free'&&i===this.race.index;
-      ctx.fillStyle=active?'#f5c579':i<this.race.index?'#92a89b':land?'#315e4d':'#daeae5';
+      const active=this.race.state!=='free'&&this.race.course[this.race.index]===p;
+      ctx.fillStyle=active?'#f5c579':this.race.course.slice(0,this.race.index).includes(p)?'#92a89b':land?'#315e4d':'#daeae5';
       ctx.beginPath();ctx.arc(mx(p.x),mz(p.z),active?5:2.5,0,Math.PI*2);ctx.fill();
     });
+    if(this.race.state==='free'&&!this.observations.data.completed){
+      const obj=this.observations.objective;
+      ctx.fillStyle='#d86c43';ctx.beginPath();ctx.arc(mx(obj.x),mz(obj.z),5,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle=land?'#fff':'#fff9';ctx.stroke();
+    }
     ctx.save();ctx.translate(mx(this.position.x),mz(this.position.z));ctx.rotate(-this.yaw);
     ctx.shadowColor='#203f40';ctx.shadowBlur=5;ctx.fillStyle=land?'#214e40':'#fff';ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(-5,-6);ctx.lineTo(0,-3);ctx.lineTo(5,-6);ctx.closePath();ctx.fill();ctx.restore();
   }
@@ -514,7 +743,10 @@ class CrescentTide {
         const src=ctx.createBufferSource();src.buffer=buffer;src.loop=true;
         const filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=1800;
         const gain=ctx.createGain();gain.gain.value=0;src.connect(filter).connect(gain).connect(ctx.destination);src.start();
-        this.audio={ctx,gain,filter};
+        const wind=ctx.createBufferSource();wind.buffer=buffer;wind.loop=true;
+        const highpass=ctx.createBiquadFilter();highpass.type='highpass';highpass.frequency.value=700;
+        const windGain=ctx.createGain();windGain.gain.value=0;wind.connect(highpass).connect(windGain).connect(ctx.destination);wind.start();
+        this.audio={ctx,gain,filter,windGain,buffer};
       }catch{this.toast('当前窗口无法开启声音');return;}
     }
     await this.audio.ctx.resume();this.soundOn=!this.soundOn;
@@ -526,6 +758,16 @@ class CrescentTide {
     const c=this.audio.ctx,o=c.createOscillator(),g=c.createGain();
     o.type='sine';o.frequency.setValueAtTime(frequency,c.currentTime);o.frequency.exponentialRampToValueAtTime(frequency*1.5,c.currentTime+.12);
     g.gain.setValueAtTime(.07,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.5);o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+.5);
+  }
+  eventSound(kind){
+    if(!this.soundOn||!this.audio||this.paused)return;
+    const c=this.audio.ctx,source=c.createBufferSource(),filter=c.createBiquadFilter(),gain=c.createGain();
+    const preset={shutter:[2400,.09,.10],splash:[900,.36,.17],wade:[600,.16,.045],step:[360,.09,.028]}[kind];
+    if(!preset)return;
+    source.buffer=this.audio.buffer;filter.type='bandpass';filter.frequency.value=preset[0];filter.Q.value=.7;
+    gain.gain.setValueAtTime(preset[2],c.currentTime);gain.gain.exponentialRampToValueAtTime(.0001,c.currentTime+preset[1]);
+    source.connect(filter).connect(gain).connect(c.destination);source.start(0,(this.elapsedReal*.71)%2);source.stop(c.currentTime+preset[1]);
+    source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};
   }
   fail(error){
     console.error(error);this.engine?.stop();this.ready=false;
