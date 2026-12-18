@@ -33,10 +33,13 @@ http://192.168.200.135:3366
 例如：
 
 ```text
-http://192.168.200.135:3366,http://liuyuanhua.site/crescent-tide/
+http://192.168.200.135:3366,http://liuyuanhua.site
 ```
 
+该开关按"协议 + 域名"识别地址，填写根地址即可覆盖该域名下的所有路径。
 修改后点击页面底部的"重新启动"按钮重启浏览器即可生效。
+
+![Chrome flags 信任地址设置](outputs/chrome-flag-trusted-origins.png)
 
 ## 操作
 
