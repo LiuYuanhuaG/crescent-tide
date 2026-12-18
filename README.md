@@ -17,6 +17,27 @@ node server.mjs
 WebGPU 要求安全上下文，请通过 localhost 访问，不要直接双击 HTML。
 首次启动需要编译着色器，页面会显示进度。如果 GPU 不可用，会显示错误提示。
 
+### 用局域网 IP 或自定义域名开启信任地址
+
+如果不用 localhost，而是通过局域网 IP 或自定义域名访问（例如本机 IP 地址），
+浏览器会因安全上下文限制禁用 WebGPU。此时可在 Chrome 地址栏打开
+chrome://flags/#unsafely-treat-insecure-origin-as-secure，
+将 "Insecure origins treated as secure" 开关设为"已启用"，
+并在输入框中填入完整访问地址，地址必须带协议，例如：
+
+```text
+http://192.168.200.135:3366
+```
+
+切记：需要信任多个地址时，必须使用英文逗号（,）分隔，不要使用空格或其他符号，
+例如：
+
+```text
+http://192.168.200.135:3366,http://liuyuanhua.site/crescent-tide/
+```
+
+修改后点击页面底部的"重新启动"按钮重启浏览器即可生效。
+
 ## 操作
 
 | 操作 | 输入 |
