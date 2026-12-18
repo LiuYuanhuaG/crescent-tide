@@ -4,6 +4,8 @@
 文档只定义海域，因此本版本补充了步行、游泳、冲浪板道具、月牙海湾、
 海鱼摄影观察任务和 8 浮标挑战。
 
+预览地址：[**https://liuyuanhua.site/crescent-tide/**](https://liuyuanhua.site/crescent-tide/)
+
 ## 开始
 
 需要支持 WebGPU、启用硬件加速的 Chrome 或 Edge，以及 Node.js。
