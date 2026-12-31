@@ -27,6 +27,8 @@ export class Race {
   start({ practice = false, route = 'classic' } = {}) {
     this.reset(); this.state = 'racing'; this.practice = practice; this.route = route;
     this.course = route === 'return' ? RETURN_COURSE : COURSE;
+    if (route === 'freestyle') this.course = [];
+    this.record = false;
   }
   pause() { if (this.state === 'racing') this.state = 'paused'; }
   resume() { if (this.state === 'paused') this.state = 'racing'; }
@@ -35,6 +37,11 @@ export class Race {
     this.elapsed += dt;
     this.distance += Math.hypot(position.x - previous.x, position.z - previous.z);
     this.topSpeed = Math.max(this.topSpeed, speed);
+    if (this.route === 'freestyle') {
+      if (this.elapsed < 90) return null;
+      this.elapsed = 90; this.state = 'finished';
+      return 'finished';
+    }
     if (!eligible) { this.combo = 0; return null; }
     if (this.elapsed - this.lastGateTime > 14) this.combo = 0;
     const gate = this.course[this.index];

@@ -1,9 +1,18 @@
 import * as E from '../engine/index.js';
-import { Material, ShaderModule, UniformBlock, Texture, ComputeKernel, commonModule } from '../engine/webgpu.js';
+import { Material, ShaderModule, UniformBlock, Texture, ComputeKernel, commonModule, loadGLB } from '../engine/webgpu.js';
 import { COURSE } from './Race.js';
 import { STATION } from './Observations.js';
+import { BEACON, PORT, BEACH, PIER, BENDS } from './Harbor.js';
+import { ENTRY_WIDTH, ZONE_WIDTH, ZONE_LENGTH } from './Carving.js';
 import { makeBoard, makeCamera } from './Equipment.js';
 import { makeArms, makeBody } from './Character.js';
+import { plantCoast } from './Vegetation.js';
+import { makeWreck } from './Wreck.js';
+import { CAMP, RADII, islandHeight } from './Island.js';
+import { makeIsland } from './IslandWorld.js';
+import { HOUSE } from './Home.js';
+import { makeFishing } from './FishingWorld.js';
+import { makeLaunch } from './LaunchWorld.js';
 export { setBoardSkin } from './Equipment.js';
 
 export const shoreZ = x => -30 + .0008 * x * x;
@@ -11,7 +20,7 @@ export function heightAt(x, z) {
   const d = z - shoreZ(x);
   const hills = 27 * Math.exp(-(((x + 160) / 155) ** 2) - (((d + 205) / 95) ** 2))
     + 35 * Math.exp(-(((x - 210) / 130) ** 2) - (((d + 180) / 85) ** 2));
-  return -.066 * Math.max(-180, Math.min(900, d)) + 5 * Math.exp(-(((d + 95) / 60) ** 2)) + hills;
+  return Math.max(islandHeight(x,z),-.066 * Math.max(-180, Math.min(900, d)) + 5 * Math.exp(-(((d + 95) / 60) ** 2)) + hills);
 }
 export function makeTerrain() {
   const K = 2 / Math.sqrt(9.81 * .066), origin = -600, size = 1200, res = 512;
@@ -30,7 +39,8 @@ fn terrainHeightAt( xz: vec2f ) -> f32 {
   let d = xz.y - crescentShore( xz.x );
   let hills = 27.0 * exp( -pow2( ( xz.x + 160.0 ) / 155.0 ) - pow2( ( d + 205.0 ) / 95.0 ) )
     + 35.0 * exp( -pow2( ( xz.x - 210.0 ) / 130.0 ) - pow2( ( d + 180.0 ) / 85.0 ) );
-  return -0.066 * clamp( d, -180.0, 900.0 ) + 5.0 * exp( -pow2( ( d + 95.0 ) / 60.0 ) ) + hills;
+  let uv = ( xz - vec2f(${CAMP.x}.0,${CAMP.z}.0) ) / vec2f(${RADII.x}.0,${RADII.z}.0);
+  return max(2.8 * (1.0 - dot(uv,uv)), -0.066 * clamp( d, -180.0, 900.0 ) + 5.0 * exp( -pow2( ( d + 95.0 ) / 60.0 ) ) + hills);
 }
 fn terrainNormalRock( p: vec2f ) -> vec4f {
   let e = 0.25;
@@ -108,7 +118,100 @@ function piece(parent, geometry, material, x=0, y=0, z=0) {
   const m = new E.Mesh(geometry, material); m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true; parent.add(m); return m;
 }
 
-export function buildWorld(scene, terrain, sim) {
+function makeExhibit(station) {
+  const texture=new Texture({width:768,height:384,format:'rgba8unorm-srgb',label:'station photograph'});
+  const frame=new E.Group();station.add(frame);
+  const paper=new Material({name:'station print',lit:false,textures:{stationPrint:texture},
+    surface:`s.albedo = textureSample(stationPrint, smpLinearClamp, vec2f(in.uv.x, 1.0-in.uv.y)).rgb * 1.7;`});
+  for(const side of [1,-1]){
+    const print=piece(frame,new E.PlaneGeometry(2.12,1.06),paper,0,1.65,.18*side);
+    print.rotation.y=side===1?0:Math.PI;print.castShadow=false;
+  }
+  frame.visible=false;
+  let revision=0;
+  return async photo=>{
+    const ticket=++revision;
+    frame.visible=false;
+    if(!photo)return;
+    const image=new Image();image.src=photo.image;
+    try {await image.decode();} catch {return;}
+    if(ticket!==revision)return;
+    const canvas=document.createElement('canvas');canvas.width=768;canvas.height=384;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#f2efdb';ctx.fillRect(0,0,768,384);
+    const scale=Math.min(744/image.width,360/image.height),w=image.width*scale,h=image.height*scale;
+    ctx.drawImage(image,(768-w)/2,(384-h)/2,w,h);
+    texture.upload(ctx.getImageData(0,0,768,384).data);
+    frame.visible=true;
+  };
+}
+
+function makeRouteMarkers(scene,white,dark){
+  const amber=new Material({name:'turn amber',color:0xff7a20,emissive:0x943600,side:'double'});
+  const aqua=new Material({name:'trail aqua',color:0x46f4ce,emissive:0x16b59c,side:'double'});
+  const turns=BENDS.map(zone=>{
+    const root=new E.Group();scene.add(root);
+    root.position.set(zone.x,0,zone.z);root.rotation.y=zone.yaw;root.visible=false;
+    const paint=zone.side>0?amber:aqua;
+    for(const side of [-1,1]){
+      const x=side*ZONE_WIDTH;
+      piece(root,new E.CylinderGeometry(.18,.44,1.6,8),paint,x,.25,ZONE_LENGTH);
+      const pole=side*ENTRY_WIDTH;
+      piece(root,new E.CylinderGeometry(.09,.14,4.6,8),white,pole,1.4);
+      piece(root,new E.CylinderGeometry(.3,.45,1.4,8),paint,pole,.25);
+      piece(root,new E.PlaneGeometry(2.4,1.45),paint,pole,3,-.15);
+      for(const sign of [-1,1]){
+        piece(root,new E.BoxGeometry(.86,.19,.07),white,pole,3+sign*.22,-.2).rotation.z=-zone.side*sign*.63;
+      }
+    }
+    return root;
+  });
+  const pennants=new E.Group();scene.add(pennants);pennants.position.set(94.5,1.72,9);
+  piece(pennants,new E.CylinderGeometry(.05,.085,5.3,10),dark,0,2.65);
+  for(const [i,mat] of [amber,aqua].entries()){
+    piece(pennants,new E.PlaneGeometry(2.3,.82),mat,-1.15,4.74-i*1.05);
+    piece(pennants,new E.BoxGeometry(.28,.82,.025),white,-1.84,4.74-i*1.05);
+  }
+  pennants.visible=false;
+  const ghost=Array.from({length:7},(_,i)=>{
+    const root=new E.Group();scene.add(root);root.visible=false;
+    const w=i===0?.54:.2;
+    for(const side of [-1,1]){
+      const arm=piece(root,new E.BoxGeometry(.13,.09,w*2.5),aqua,w*side*.7,0,0);
+      arm.rotation.y=-side*.68;arm.castShadow=false;
+    }
+    return root;
+  });
+  return {turns,pennants,ghost};
+}
+
+function makeHarbor(scene,{red,white,dark}) {
+  const signal=new Material({name:'beacon glass',color:0xffac53,emissive:0x43220a});
+  const pole=new E.Group();scene.add(pole);pole.position.set(BEACON.x,0,BEACON.z);
+  const floor=heightAt(BEACON.x,BEACON.z);
+  piece(pole,new E.CylinderGeometry(.64,.9,.8,16),red,0,.25);
+  piece(pole,new E.CylinderGeometry(.17,.24,3,12),white,0,1.9);
+  piece(pole,new E.CylinderGeometry(.19,.21,.6,12),red,0,2.35);
+  piece(pole,new E.CylinderGeometry(.42,.42,.8,12),signal,0,3.7);
+  piece(pole,new E.ConeGeometry(.6,.4,12),dark,0,4.3);
+  piece(pole,new E.CylinderGeometry(.045,.045,1-floor,8),white,0,(floor+1)/2);
+  piece(pole,new E.BoxGeometry(1.35,1.45,1.35),red,0,floor+.8);
+  piece(pole,new E.BoxGeometry(1.4,.32,1.4),signal,0,floor+1.15);
+  const port=new E.Group();scene.add(port);port.position.set(PORT.x,0,PORT.z);
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6;
+    piece(port,new E.SphereGeometry(.34,10,6),i%2?white:signal,10*Math.cos(a),.2,10*Math.sin(a));
+  }
+  port.visible=false;
+  for(const p of [PIER,BEACH]){
+    const y=p===PIER?1.725:heightAt(p.x,p.z);
+    piece(scene,new E.CylinderGeometry(.075,.09,1.6,8),dark,p.x+1.2,y+.8,p.z);
+    piece(scene,new E.BoxGeometry(.42,.35,.3),red,p.x+1.2,y+1.5,p.z);
+  }
+  return {signal,port,boxY:floor+1.15,...makeRouteMarkers(scene,white,dark)};
+}
+
+export async function buildWorld(scene, terrain, sim) {
   const colliders=[];
   const landMat = new Material({
     name:'Crescent sand and dunes',roughness:.9,modules:[terrain.module,sim.module], color:0xc7bea1,
@@ -122,8 +225,11 @@ let wet = shoreSimSample( in.P.xz );
 let duneNoise = perlin2( in.P.xz * 0.18 );
 let ripple = sin( in.P.z * 5.8 + duneNoise * 2.4 ) * 0.012;
 let grain = ( hash21( in.P.xz * 160.0 ) - 0.5 ) * 0.025;
-let grass = smoothstep( 2.0, 5.5, h ) * ( 0.6 + perlin2( in.P.xz * 0.045 ) * 0.4 );
-s.albedo = mix( vec3f( 0.59, 0.54, 0.43 ) + ripple + grain + duneNoise * 0.025, vec3f( 0.18, 0.27, 0.16 ), grass );
+let inland = crescentShore( in.P.x ) - in.P.z;
+let coverNoise = perlin2( in.P.xz * 0.045 ) + duneNoise * 0.48;
+let grass = smoothstep( 12.0, 52.0, inland + coverNoise * 27.0 );
+let turf = mix( vec3f( 0.075, 0.115, 0.043 ), vec3f( 0.24, 0.235, 0.092 ), smoothstep( -0.6, 0.65, coverNoise ) );
+s.albedo = mix( vec3f( 0.59, 0.54, 0.43 ) + ripple + grain + duneNoise * 0.025, turf + grain * 2.0, grass );
 let damp = max( wet.y, smoothstep( 0.25, -0.2, h ) );
 s.albedo *= 1.0 - damp * 0.38;
 s.roughness = mix( 0.96, 0.42, damp );
@@ -131,7 +237,19 @@ s.normal = normalize( s.normal + vec3f( sin( in.P.x * 94.0 ), 0.0, sin( in.P.z *
 let foam = shoreSimSandFoam( in.P.xz, wet, h );
 s.albedo = mix( s.albedo, vec3f( 0.85 ), foam );`
   });
-  const ground=piece(scene,new E.PlaneGeometry(2600,2000,350,280).rotateX(-Math.PI/2),landMat);
+  // Keep the old coast vertices and add tightly spaced rows through the walkable island.
+  function axis(size,n,centre){
+    const values=Array.from({length:n+1},(_,i)=>i*size/n-size/2).filter(v=>Math.abs(v-centre)>32);
+    for(let i=-32;i<=32;i++)values.push(centre+i);
+    return values.sort((a,b)=>a-b);
+  }
+  const xs=axis(2600,350,CAMP.x),zs=axis(2000,280,CAMP.z);
+  const grid=new E.PlaneGeometry(2600,2000,xs.length-1,zs.length-1).rotateX(-Math.PI/2);
+  const pos=grid.attributes.position.array;
+  for(let j=0;j<zs.length;j++)for(let i=0;i<xs.length;i++){
+    const k=(j*xs.length+i)*3;pos[k]=xs[i];pos[k+2]=zs[j];
+  }
+  const ground=piece(scene,grid,landMat);
   ground.frustumCulled=false; ground.staticVelocity=true; ground.castShadow=false;
   const white = new Material({name:'chalk white',color:0xe0e5da,roughness:.68});
   const red = new Material({name:'signal coral',color:0xb64832,roughness:.6});
@@ -214,34 +332,29 @@ s.roughness = mix( 0.94, 0.56, algae );`});
     mesh.rotation.set(i*.3,i*1.7,i*.13); mesh.staticVelocity=true;
     colliders.push({x,z,radius:Math.max(mesh.scale.x,mesh.scale.z)*.83,top:mesh.position.y+mesh.scale.y});
   }
-  // Sparse dune grasses, gathered into a single mesh to keep draw calls low.
-  const positions=[],normals=[],indices=[];
-  for(let i=0;i<1600;i++){
-    const x=Math.sin(i*127.1)*470, z=-55-((i*137)%145);
-    const y=heightAt(x,z);
-    if(y<2.3) continue;
-    for(let b=0;b<3;b++){
-      const a=i*1.2+b*2.1, w=.08, h=.4+(i%7)*.08;
-      const k=positions.length/3, dx=Math.cos(a)*w,dz=Math.sin(a)*w;
-      positions.push(x-dx,y,z-dz,x+dx,y,z+dz,x+.18,y+h,z+.1);
-      normals.push(0,1,0,0,1,0,0,1,0); indices.push(k,k+1,k+2);
-    }
-  }
-  const grassGeo=new E.BufferGeometry();
-  grassGeo.setAttribute('position',new E.Float32BufferAttribute(positions,3));
-  grassGeo.setAttribute('normal',new E.Float32BufferAttribute(normals,3));
-  grassGeo.setIndex(indices);
-  const grassMat=new Material({name:'dune grass',color:0x7b8855,side:'double',roughness:1});
-  piece(scene,grassGeo,grassMat).staticVelocity=true;
+  await plantCoast(scene, colliders, heightAt, shoreZ);
+  const island=makeIsland(scene,colliders,heightAt,{stone,wood,white,red,dark});
   const walkHeightAt=(x,z,feet=Infinity)=>{
     const floor=heightAt(x,z);
+    if(island.home.root.visible&&Math.abs(x-HOUSE.x)<3.8){
+      const front=HOUSE.z-z;
+      if(Math.abs(front)<=3.2)return Math.max(floor,HOUSE.y);
+      if(Math.abs(x-HOUSE.x)<1.3&&front>3.2&&front<4.24){
+        const step=Math.floor((front-3.2)/.35);
+        return Math.max(floor,HOUSE.y-.12-step*.14);
+      }
+    }
     if(Math.abs(x-96)<1.7&&z>=-36&&z<=14.6){
       const deck=z< -23?rampStart+(1.725-rampStart)*(z+36)/13:1.725;
       if(feet>=deck-.4)return Math.max(floor,deck);
     }
     return floor;
   };
-  return {ground,landMat,colliders,walkHeightAt,station};
+  return {ground,landMat,colliders,walkHeightAt,station,wreck:makeWreck(scene,station,colliders,heightAt),
+    island,
+    fishing:makeFishing(scene,{white,red,dark,wood},heightAt,colliders),
+    launch:makeLaunch(scene,{white,red,dark,stone}),
+    displayPhoto:makeExhibit(station),harbor:makeHarbor(scene,{red,white,dark})};
 }
 
 export function makeSurfer(scene) {
@@ -250,9 +363,10 @@ export function makeSurfer(scene) {
   return {root,board};
 }
 
-export function makeFirstPersonRig(scene,viewTexture) {
+export async function makeFirstPersonRig(scene,viewTexture) {
+  const model=await loadGLB(new URL('../../assets/character/surfer.glb',import.meta.url));
   const root=new E.Group();scene.add(root);
-  const arms=makeArms(root);
+  const arms=makeArms(root,model);
   const heldBoard=makeBoard(root);
   heldBoard.position.set(.68,-.72,-.42);heldBoard.rotation.set(.12,0,-.25);
   heldBoard.scale.setScalar(.8);
@@ -260,7 +374,7 @@ export function makeFirstPersonRig(scene,viewTexture) {
   cameraProp.position.set(.42,-.29,-.82);
   cameraProp.visible=false;
   root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});
-  return {root,arms,heldBoard,cameraProp,body:makeBody(scene)};
+  return {root,arms,heldBoard,cameraProp,body:makeBody(scene,model)};
 }
 
 export function makeGates(scene) {
@@ -280,6 +394,6 @@ export function makeGates(scene) {
     }
     const arch=piece(group,new E.TorusGeometry(7,.045,5,64,Math.PI),accent,0,1.05);
     arch.castShadow=false;
-    return {group,accent,arch};
+    return {group,accent,arch,yaw};
   });
 }

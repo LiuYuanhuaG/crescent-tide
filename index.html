@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="./src/crescent/exploration.css">
   <link rel="stylesheet" href="./src/crescent/inventory.css">
   <link rel="stylesheet" href="./src/crescent/viewfinder.css">
+  <link rel="stylesheet" href="./src/crescent/harbor.css">
+  <link rel="stylesheet" href="./src/crescent/fishing.css">
 </head>
 <body>
   <main id="app" aria-label="月牙堤三维海域"></main>
@@ -23,7 +25,7 @@
   <div id="interface" hidden>
     <header>
       <div class="brand"><span class="brand-symbol" data-icon="waves"></span><div><h1>月牙堤</h1><span>CRESCENT TIDE</span></div><span class="brand-tag">逐浪而行</span></div>
-      <nav class="modes" aria-label="探索模式"><button id="mode-free" class="active">自由探索</button><button id="mode-race">浮标挑战</button></nav>
+    <nav class="modes" aria-label="探索模式"><button id="mode-free" class="active">自由探索</button><button id="mode-harbor" aria-haspopup="dialog">海湾值守</button><button id="mode-race">浮标挑战</button></nav>
       <div class="tools">
         <button class="icon-button" id="backpack-open" aria-label="背包" title="背包 (B)" aria-haspopup="dialog"><i data-icon="backpack"></i></button>
         <button class="icon-button" id="journal-open" aria-label="观察日志" title="观察日志 (L)"><i data-icon="eye"></i></button>
@@ -39,8 +41,20 @@
       <div class="objective-kicker"><span id="objective-stage">海湾观察 / 01</span><span id="objective-distance"></span></div>
       <h2 id="objective-title">前往栈桥观察站</h2><p id="objective-detail">领取防水相机</p>
       <div class="objective-progress" aria-label="观察进度"><span></span><span></span><span></span></div>
+      <div id="dive-gauge" hidden><div><b id="dive-air"></b><span id="dive-depth"></span></div><div class="tank-track"><div id="dive-fill"></div></div></div>
     </section>
     <div id="objective-marker" hidden><i data-icon="eye"></i><span id="objective-marker-label">观察站</span><small id="objective-marker-distance"></small></div>
+    <section id="fishing-panel" hidden aria-label="海钓">
+      <div class="angling-head"><span id="fish-spot"></span><span id="fish-status"></span></div>
+      <h2 id="fish-title" aria-live="polite"></h2>
+      <div id="fish-gauge" hidden><i></i><b></b></div>
+      <p id="fish-tip"></p>
+      <div class="angling-actions">
+        <button id="fish-leave">收竿离开</button>
+        <button id="fish-action"></button>
+        <button id="fish-market">渔市</button>
+      </div>
+    </section>
     <div id="surf-feedback" hidden><span id="surf-state">逐浪</span><b id="surf-score"></b></div>
     <section id="viewfinder" aria-label="全屏取景" hidden>
       <div class="camera-status">
@@ -48,6 +62,7 @@
         <span id="camera-count"></span>
         <button id="camera-close" class="icon-button" aria-label="收起相机" title="收起相机 (Q)"><i data-icon="x"></i></button>
       </div>
+      <div id="camera-mission" hidden></div>
       <div id="focus-point" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div class="camera-controls">
         <div id="camera-zoom" role="group" aria-label="镜头变焦">
@@ -65,6 +80,8 @@
     <div id="reticle" aria-hidden="true"></div>
     <aside id="settings" hidden>
       <div class="panel-heading"><div><span class="eyebrow">OCEAN CONDITIONS</span><h2>这一刻的海</h2></div><button class="icon-button" id="settings-close" aria-label="关闭设置"><i data-icon="x"></i></button></div>
+      <div class="setting-row"><label for="dynamic-sea">自由探索 · 动态海况</label><input id="dynamic-sea" type="checkbox" role="switch" checked></div>
+      <button id="next-sea" class="text-button">转入下一海况</button>
       <label class="slider-label" for="time">日光<span id="time-value">15:30</span></label><input id="time" type="range" min="6" max="19" step=".1" value="15.5">
       <div class="weather-options" role="group" aria-label="天气">
         <button class="active" data-weather="0" title="晴朗" aria-label="晴朗"><i data-icon="sun"></i></button>
@@ -90,6 +107,7 @@
       <div class="telemetry-meta"><span id="location-label">月牙浅湾</span><span id="distance-travelled">0 m</span></div>
     </section>
     <div class="bottom-center">
+      <div id="launch-tools" hidden><button id="launch-steer" aria-pressed="false">航向辅助</button><button id="dive-home" hidden>回船 T</button><button id="launch-log">船坞</button></div>
       <div id="free-actions"><button class="primary" id="station-interact" hidden><i data-icon="eye"></i><span id="station-action">领取防水相机</span></button><button class="primary" id="start-race"><i data-icon="flag"></i>浮标挑战<i data-icon="arrow-up-right"></i></button></div>
       <div id="race-actions" hidden><button class="round-tool" id="restart" title="重新开始 (R)" aria-label="重新开始"><i data-icon="rotate-ccw"></i></button></div>
       <div id="quickbar" role="group" aria-label="快捷物品栏"></div>
@@ -116,7 +134,17 @@
   <dialog id="pause-dialog"><span class="eyebrow">TAKE A BREATH</span><h2>海风等你。</h2><button class="primary" id="resume"><i data-icon="play"></i>继续逐浪</button><button class="text-button" id="quit-race">回到自由海域</button></dialog>
   <dialog id="journal" aria-labelledby="journal-title">
     <div class="journal-heading"><div><span class="eyebrow">CRESCENT FIELD NOTES</span><h2 id="journal-title">月牙观察日志</h2><p id="journal-stage"></p></div><button class="icon-button" id="journal-close" aria-label="关闭观察日志" title="关闭"><i data-icon="x"></i></button></div>
-    <nav class="journal-tabs" role="tablist" aria-label="日志分类"><button role="tab" class="active" data-journal-tab="records" aria-selected="true"><i data-icon="eye"></i>观察记录</button><button role="tab" data-journal-tab="album" aria-selected="false" tabindex="-1"><i data-icon="camera"></i>相册</button><button role="tab" data-journal-tab="equipment" aria-selected="false" tabindex="-1"><i data-icon="waves"></i>板面与航线</button></nav>
+    <nav class="journal-tabs" role="tablist" aria-label="日志分类">
+      <button role="tab" class="active" data-journal-tab="records" aria-selected="true"><i data-icon="eye"></i>观察记录</button>
+      <button role="tab" data-journal-tab="album" aria-selected="false" tabindex="-1"><i data-icon="camera"></i>相册</button>
+      <button role="tab" data-journal-tab="equipment" aria-selected="false" tabindex="-1"><i data-icon="waves"></i>板面与航线</button>
+      <button role="tab" data-journal-tab="harbor" aria-selected="false" tabindex="-1"><i data-icon="compass"></i>海湾值守</button>
+      <button role="tab" data-journal-tab="treasure" aria-selected="false" tabindex="-1"><i data-icon="flag"></i>寻宝</button>
+      <button role="tab" data-journal-tab="island" aria-selected="false" tabindex="-1"><i data-icon="compass"></i>营地</button>
+      <button role="tab" data-journal-tab="fishing" aria-selected="false" tabindex="-1"><i data-icon="waves"></i>海钓</button>
+      <button role="tab" data-journal-tab="launch" aria-selected="false" tabindex="-1"><i data-icon="compass"></i>船坞</button>
+      <button role="tab" data-journal-tab="home" aria-selected="false" tabindex="-1"><i data-icon="sun"></i>家园</button>
+    </nav>
     <p id="journal-storage" role="status" hidden>本地存储不可用或空间不足，部分记录或照片可能无法在关闭后保留。</p>
     <div id="journal-content"></div>
   </dialog>
@@ -128,6 +156,13 @@
     <div class="bag-heading"><div><span class="eyebrow">CRESCENT EQUIPMENT</span><h2 id="backpack-title">随身背包</h2></div><button class="icon-button" id="backpack-close" aria-label="关闭背包" title="关闭背包"><i data-icon="x"></i></button></div>
     <p id="backpack-storage" role="status" hidden></p>
     <div class="bag-layout"><section class="bag-storage" aria-label="背包物品"><div class="bag-section-heading"><h3>装备</h3><span id="backpack-count">1 / 12</span></div><div id="backpack-grid"></div></section><section id="backpack-detail" aria-label="物品详情"></section></div>
+  </dialog>
+  <dialog id="voyage" aria-labelledby="voyage-title">
+    <button class="icon-button dialog-close" id="voyage-close" aria-label="关闭"><i data-icon="x"></i></button>
+    <span class="eyebrow">CRESCENT TIDE　/　海湾值守</span>
+    <h2 id="voyage-title"></h2><p id="voyage-detail"></p>
+    <div id="voyage-body"></div>
+    <div id="voyage-choices"></div>
   </dialog>
   <script type="module" src="./src/crescent/main.js"></script>
 </body>

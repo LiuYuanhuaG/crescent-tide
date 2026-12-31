@@ -1,0 +1,30 @@
+#interface[data-fishing=true] :is(.bottom-center,.mobile-controls,.telemetry,.minimap,#surf-feedback,#reticle,#observation-hud,#objective-marker,#gate-marker){display:none}
+#fishing-panel{position:absolute;bottom:7%;left:50%;transform:translateX(-50%);width:min(380px,92%);padding:18px 22px;background:#103337eb;backdrop-filter:blur(10px);border:1px solid #ffe5b54d;border-radius:10px;text-align:center;color:white;font-size:12px}
+.angling-head,.angling-actions,.fish-pair{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.angling-head{color:#d3e9dd;font-variant-numeric:tabular-nums}
+#fish-title{font-size:21px;margin:8px 0 4px}
+#fishing-panel p{margin:7px 0 14px;line-height:1.6;color:#e5ede5}
+.angling-actions button{padding:12px 6px;border-radius:5px;background:#ffffff1f;color:#fff;flex:1;min-height:44px;white-space:nowrap}
+#fish-action{flex:1.7;color:#143f3a;background:#ffe1a0;font-weight:600}
+#fish-action:active{transform:scale(.96)}
+#fishing-panel[data-phase=bite]{border-color:#ffe1a0;color:#ffe1a0}
+#fish-gauge{margin:13px 0;height:10px;background:linear-gradient(90deg,#7c98a7 var(--low),#67cc9d var(--low) var(--high),#ed8963 var(--high));border-radius:6px;position:relative}
+#fish-gauge i{position:absolute;left:var(--pos);top:-4px;width:4px;height:18px;border-radius:2px;background:white;box-shadow:0 0 4px #082523;transform:translateX(-50%)}
+#fish-gauge b{position:absolute;left:0;bottom:-6px;height:2px;background:#ffe1a0;width:var(--caught)}
+#journal .journal-tabs{flex-wrap:wrap}
+.fish-log .fish-pair button{white-space:normal;flex:1;padding:11px 4px;font-size:12px;align-self:stretch}
+.fish-log button[aria-pressed=false]{background:#ffffff18;color:white}
+.fish-log .fish-pair small{display:block;color:inherit;letter-spacing:0;margin-top:5px}
+.fish-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:12px 0}
+.fish-grid>div{padding:11px 7px;border-radius:6px;background:#e1ebe6;text-align:center;display:flex;flex-direction:column}
+.fish-grid .rare{background:#f6ebd1}
+.fish-grid svg{width:90%;margin:0 auto}
+#journal-content .fish-grid p{font-size:11px;margin:5px 0 8px}
+.fish-grid b{font-size:11px;font-weight:400;margin-top:8px}
+.fish-grid button{justify-content:center;margin-top:auto;padding:10px 2px;background:#27655d;color:white;font-size:11px}
+.fish-order,.fish-order:disabled{opacity:1;background:#f9e8be;color:#73411f}
+.fish-order:disabled{background:#eaece4;color:#355951}
+.landed-fish svg{width:160px}
+@media(max-width:820px){#journal .journal-tabs button{flex:1 0 21%;padding:9px 2px;gap:3px}.fish-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){#journal .journal-tabs button{font-size:11px}.fish-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#fishing-panel{padding:13px;bottom:6%}.fish-pair{gap:5px}.fish-log .fish-pair button{font-size:11px}}
+@media(max-height:510px){#fishing-panel{bottom:2%;padding:9px 15px}#fish-title{font-size:15px;margin:2px}#fishing-panel p{margin:3px 0 6px}.angling-actions button{padding:8px 4px;min-height:34px}}

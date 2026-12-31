@@ -9,6 +9,12 @@ export const SPECIES = [
   { id: 'bream', name: '鲷鱼', length: .53, height: .235, width: .09, beat: 4.5 },
 ];
 
+export const VISITORS = [
+  {id:'turtle',name:'绿海龟',length:1.65,area:'东湾浅礁',x:132,z:55,depth:2.9,rx:8,rz:5,rate:.11},
+  {id:'manta',name:'蝠鲼',length:3.8,area:'西侧深湾',x:-78,z:137,depth:4.4,rx:15,rz:11,rate:.09},
+];
+export const MARINE_SPECIES = [...SPECIES,...VISITORS];
+
 // Permanent habitats, not a camera-attached effect. The first three are near the launch point.
 export const HABITATS = [
   [1, -105, 110, 20, 3, 2, 3.4],

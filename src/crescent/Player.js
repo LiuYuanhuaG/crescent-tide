@@ -59,7 +59,7 @@ export class Player {
       this.vx = s * this.speed; this.vz = c * this.speed;
     } else {
       this.flow = 0; this.carve = 0; this.turnAmount = 0;
-      const maxSpeed = this.mode === 'walk' ? (input.fast ? 5.6 : 3.1) : (input.fast ? 2.8 : 1.8);
+      const maxSpeed = this.mode === 'walk' ? (input.fast ? 5.6 : 3.1) : (input.fast ? 2.8 : 1.8)*(input.swimScale??1);
       const n = Math.max(1, Math.hypot(forward, strafe));
       const vx = (s * forward - c * strafe) / n * maxSpeed;
       const vz = (c * forward + s * strafe) / n * maxSpeed;
@@ -98,7 +98,7 @@ export class Player {
       const lookSwim = Math.abs(pitch) > .25 ? forward * Math.sin(pitch) : 0;
       const vertical = Number(!!input.up) - Number(!!input.down)
         + (this.diveDepth > .2 ? lookSwim : Math.min(0, lookSwim));
-      this.diveDepth = clamp(this.diveDepth - vertical * (input.fast ? 2.4 : 1.6) * dt,
+      this.diveDepth = clamp(this.diveDepth - vertical * (input.fast ? 2.4 : 1.6) * (input.swimScale??1) * dt,
         0, Math.max(0, h - ground - .4));
       const feet = Math.max(ground, h - 1.41 - this.diveDepth);
       p.y = this.diveDepth < .05 ? feet : damp(p.y, feet, 9, dt);

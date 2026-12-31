@@ -1,6 +1,7 @@
 import * as E from '../engine/index.js';
 import { Material } from '../engine/webgpu.js';
 import { FishSimulation, SPECIES } from './FishSimulation.js';
+import { Visitors } from './Visitors.js';
 
 const palettes = [
   { back: [ .055, .23, .24 ], flank: [ .49, .68, .68 ], belly: [ .83, .88, .8 ], fin: [ .24, .38, .35 ] },
@@ -127,6 +128,8 @@ export class MarineLife {
     this.query = query;
     this.querySlot = query.allocate('fish schools', this.simulation.schools.length);
     this.root = new E.Group(); this.root.name = 'Marine fish'; scene.add(this.root);
+    this.visitors=new Visitors(this.root,query,heightAt);
+    this.subjects=[...this.simulation.fish,...this.visitors.animals];
     this.transform = new E.Object3D();
     this.batches = SPECIES.map((sp, species) => {
       const members = this.simulation.fish.filter(f => f.species === species);
@@ -143,7 +146,7 @@ export class MarineLife {
     });
     this.writeTransforms(true);
   }
-  update(dt, player) {
+  update(dt, player, tracked) {
     for (const s of this.simulation.schools) {
       if (this.query.cpuValid) {
         const h = this.query.get(this.querySlot + s.index).height;
@@ -154,6 +157,7 @@ export class MarineLife {
       this.simulation.update(dt, player);
     }
     this.writeTransforms();
+    this.visitors.update(dt,this.simulation.time,player,tracked);
     for (const s of this.simulation.schools)
       this.query.setPoint(this.querySlot + s.index, s.cx, s.cz);
   }
