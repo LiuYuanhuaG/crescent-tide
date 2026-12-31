@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FishSimulation, SPECIES, HABITATS } from '../src/crescent/FishSimulation.js';
+import { FishSimulation, MARINE_SPECIES as SPECIES, HABITATS } from '../src/crescent/FishSimulation.js';
 
 const floorAt = (x, z) => -.066 * (z + 30 - .0008 * x * x);
 
-test('three species populate fixed habitats, including the launch bay', () => {
+test('fish and invertebrates populate fixed habitats without taking visitor photo IDs', () => {
   const sim = new FishSimulation(floorAt);
   assert.equal(sim.fish.length, HABITATS.reduce((n, s) => n + s[3], 0));
-  assert.equal(new Set(sim.fish.map(f => f.species)).size, 3);
+  assert.deepEqual(new Set(sim.fish.map(f => f.species)),new Set([0,1,2,5,6,7,8]));
   assert.ok(sim.fish.filter(f => Math.hypot(f.x + 108, f.z - 111) < 20).length > 50);
 });
 test('schools move deterministically and pause without drifting', () => {
@@ -29,7 +29,10 @@ test('twenty minutes of swimming stay between seabed and wave clearance', () => 
       assert.ok([f.x, f.y, f.z, f.yaw].every(Number.isFinite));
       if (!f.visible) continue;
       const sp = SPECIES[f.species], radius = sp.length * f.size * Math.max(.27, sp.height * 1.9);
-      assert.ok(f.y >= floorAt(f.x, f.z) + radius + .24 - 1e-9);
+      if(sp.bottom){
+        const gap=f.y-floorAt(f.x,f.z);
+        assert.ok(gap>0&&gap<=sp.length*f.size*.5);
+      }else assert.ok(f.y >= floorAt(f.x, f.z) + radius + .24 - 1e-9);
       assert.ok(f.y <= Math.min(-1.5, f.school.surface - 1.1) - radius + 1e-9);
     }
   }

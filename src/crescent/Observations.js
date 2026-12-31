@@ -1,4 +1,4 @@
-import { SPECIES } from './FishSimulation.js';
+import { MARINE_SPECIES as SPECIES, VISITORS } from './FishSimulation.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const STATION = Object.freeze({ x: 88, z: -34 });
@@ -9,6 +9,8 @@ export const BOARD_SKINS = [
   { id: 'coral', name: '珊瑚线', color: 0xcb6346 },
   { id: 'silver', name: '银潮纪念', color: 0x3f9691 },
   { id: 'signal', name: '灯塔信号', color: 0xe2b643 },
+  { id: 'lagoon', name: '深湾来客', color: 0x356dbb, goal: '两位访客各拍到 50 分' },
+  { id: 'spin', name: '暮紫旋风', color: 0x9655bf, goal: '自由式达到 1000 分' },
 ];
 export const OBJECTIVES = {
   station: { title: '前往栈桥观察站', detail: '领取防水相机', x: 88, z: -34 },
@@ -45,7 +47,7 @@ export function isOccluded(a, b, world = {}) {
 }
 
 // Evaluate the same world-space subjects that the instanced renderer draws.
-export function evaluatePhoto(fish, view, world = {}) {
+export function evaluatePhoto(fish, view, world = {}, schoolIndex = null) {
   if (!view.underwater) return { species: null, score: 0, count: 0, reason: '水面风景' };
   const sy = Math.sin(view.yaw), cy = Math.cos(view.yaw);
   const sp = Math.sin(view.pitch), cp = Math.cos(view.pitch);
@@ -53,7 +55,7 @@ export function evaluatePhoto(fish, view, world = {}) {
   const crop = view.crop || { left: -1, right: 1, bottom: -1, top: 1 };
   const groups = new Map();
   for (const f of fish) {
-    if (!f.visible) continue;
+    if (!f.visible || (schoolIndex !== null && f.school.index !== schoolIndex)) continue;
     const dx = f.x - view.x, dy = f.y - view.y, dz = f.z - view.z;
     const depth = dx * sy * cp + dy * sp + dz * cy * cp;
     const distance = Math.hypot(dx, dy, dz);
@@ -93,7 +95,7 @@ export class Observations {
     this.storage = storage;
     this.sequence = 0;
     this.data = { version: 1, started: false, completed: false, best: {}, vortex: null,
-      photos: [], skin: 'coral', comfort: true, droplets: true };
+      photos: [], exhibit: null, skin: 'coral', comfort: true, droplets: true, dynamic:true, freestyle:0 };
     this.storageWarning = false;
     this.newerSave = false;
     try {
@@ -120,10 +122,12 @@ export class Observations {
         if (raw.vortex && Number.isFinite(raw.vortex.score) && raw.vortex.score >= 50 && raw.vortex.score <= 100)
           this.data.vortex = { score: raw.vortex.score };
         this.data.completed = this.data.started && this.hasAllRecords && raw.completed === true;
-        if (BOARD_SKINS.some(s => s.id === raw.skin) && (raw.skin === 'coral' || this.data.completed))
+        if(Number.isSafeInteger(raw.freestyle)&&raw.freestyle>0)this.data.freestyle=raw.freestyle;
+        if (this.hasSkin(raw.skin))
           this.data.skin = raw.skin;
         this.data.comfort = raw.comfort !== false;
         this.data.droplets = raw.droplets !== false;
+        this.data.dynamic = raw.dynamic !== false;
         this.data.photos = (Array.isArray(raw.photos) ? raw.photos : []).filter(p =>
           typeof p.id === 'string' && p.id.length < 80 && typeof p.image === 'string'
           && /^data:image\/jpeg;base64,/.test(p.image) && p.image.length < PHOTO_LIMIT
@@ -132,6 +136,7 @@ export class Observations {
           id: p.id, image: p.image, species: p.species, score: clamp(p.score, 0, 100),
           vortex: p.vortex === true, date: typeof p.date === 'string' ? p.date.slice(0, 40) : '',
         }));
+        if (this.data.photos.some(p => p.id === raw.exhibit)) this.data.exhibit = raw.exhibit;
       }
     } catch { this.storageWarning = true; }
   }
@@ -179,18 +184,31 @@ export class Observations {
     this.save();
     return this.stage !== oldStage ? 'progress' : 'photo';
   }
+  hasSkin(id) {
+    if(id==='lagoon')return VISITORS.every(a=>this.data.best[a.id]?.score>=50);
+    if(id==='spin')return this.data.freestyle>=1000;
+    return id==='coral'||((id==='signal'||id==='silver')&&this.data.completed);
+  }
   setSkin(id) {
-    if (!BOARD_SKINS.some(s => s.id === id) || (id !== 'coral' && !this.data.completed)) return false;
+    if (!this.hasSkin(id)) return false;
     this.data.skin = id; this.save(); return true;
   }
   setPreference(key, value) {
-    if (!['comfort', 'droplets'].includes(key)) return;
+    if (!['comfort', 'droplets','dynamic'].includes(key)) return;
     this.data[key] = !!value; this.save();
   }
   removePhoto(id) {
     this.data.photos = this.data.photos.filter(p => p.id !== id); this.save();
   }
+  get exhibit() { return this.data.photos.find(p => p.id === this.data.exhibit); }
+  mountPhoto(id) {
+    if (id !== null && !this.data.photos.some(p => p.id === id)) return false;
+    this.data.exhibit = id;
+    this.save();
+    return true;
+  }
   save() {
+    if (!this.exhibit) this.data.exhibit = null;
     if (this.newerSave) { this.storageWarning = true; return false; }
     try {
       if (!this.storage) { this.storageWarning = true; return false; }

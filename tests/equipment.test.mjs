@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { parseGLB } from '../src/engine/loaders/GLTF.js';
 import { Group, Vector3 } from '../src/engine/index.js';
 import { makeBoard, makeCamera, setBoardSkin } from '../src/crescent/Equipment.js';
 import { equipmentPixels } from '../src/crescent/EquipmentPortrait.js';
 import { makeArms, makeBody, poseArms, poseBody } from '../src/crescent/Character.js';
+
+const modelBytes=await readFile(new URL('../assets/character/surfer.glb',import.meta.url));
+const model=parseGLB(new Uint8Array(modelBytes).buffer);
 
 test('shared equipment geometry has finite positions, normals and UVs',()=>{
   for(const root of [makeBoard(),makeCamera()])root.traverse(mesh=>{
@@ -30,7 +35,7 @@ test('same-model portraits are nonblank, transparent and distinct; board skins u
   assert.equal(board.children.find(o=>o.material?.name==='surfboard stripe').material.color.getHex(),0x3c9aac);
 });
 test('hands have four articulated fingers and thumbs, remain attached in all equipment states',()=>{
-  const root=new Group(),arms=makeArms(root),cameraProp=makeCamera(root);
+  const root=new Group(),arms=makeArms(root,model),cameraProp=makeCamera(root);
   cameraProp.position.set(.42,-.29,-.82);
   const rig={arms,cameraProp};
   for(const mode of ['camera','swim','board','empty']){
@@ -41,14 +46,14 @@ test('hands have four articulated fingers and thumbs, remain attached in all equ
       if(!arm.visible)continue;
       const {forearm,hand}=arm.userData;
       root.updateWorldMatrix(true,true);
-      const wrist=forearm.localToWorld(new Vector3(0,.5,0));
+      const wrist=forearm.localToWorld(new Vector3(0,0,-forearm.bind.z));
       assert.ok(wrist.distanceTo(hand.getWorldPosition(new Vector3()))<1e-6);
       assert.ok(arm.userData.thumb);
     }
   }
 });
 test('body follows feet and yaw, supports surf stance, and hides for swimming or capture',()=>{
-  const body=makeBody(new Group()),position=new Vector3(80,2,-34);
+  const body=makeBody(new Group(),model),position=new Vector3(80,2,-34);
   poseBody(body,{position,yaw:.5,surfing:true,steps:0,speed:5,visible:true});
   assert.equal(body.root.visible,true);
   assert.deepEqual(body.root.position,position);

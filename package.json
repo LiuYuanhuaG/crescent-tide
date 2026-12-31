@@ -5,7 +5,24 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
+    "build": "node scripts/pages.mjs build",
+    "deploy": "node scripts/pages.mjs deploy",
     "test": "node --test tests/*.test.mjs",
-    "test:browser": "node tests/browser-playtest.mjs"
+    "test:browser": "node tests/browser-playtest.mjs",
+    "test:harbor": "node tests/harbor-playtest.mjs",
+    "test:sea": "node tests/sea-playtest.mjs",
+    "test:carve": "node tests/carve-playtest.mjs",
+    "test:treasure": "node tests/treasure-playtest.mjs",
+    "test:island": "node tests/island-playtest.mjs",
+    "test:fishing": "node tests/fishing-playtest.mjs",
+    "test:dive": "node tests/dive-playtest.mjs",
+    "test:creatures": "node tests/creatures-playtest.mjs",
+    "test:launch": "node tests/launch-playtest.mjs",
+    "test:salvage": "node tests/salvage-playtest.mjs",
+    "test:grotto": "node tests/grotto-playtest.mjs",
+    "test:home": "node tests/home-playtest.mjs",
+    "test:yard": "node tests/yard-playtest.mjs",
+    "test:restaurant": "node tests/restaurant-playtest.mjs",
+    "test:festival": "node tests/festival-playtest.mjs"
   }
 }

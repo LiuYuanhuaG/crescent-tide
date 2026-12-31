@@ -10,6 +10,8 @@ const mime = {
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
+  ".webp": "image/webp",
+  ".glb": "model/gltf-binary",
   ".json": "application/json; charset=utf-8",
   ".md": "text/plain; charset=utf-8",
 };

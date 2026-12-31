@@ -1,0 +1,153 @@
+#settings{
+  display:flex;
+  flex-direction:column;
+  width:340px;
+  padding:0;
+  overflow:hidden;
+}
+#settings .panel-heading{
+  padding:15px 18px 12px;
+  margin:0;
+  gap:12px;
+  border-bottom:1px solid #d7e1db;
+}
+#settings [role=tabpanel]{
+  padding:14px 18px 18px;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#acc6bc transparent;
+}
+.menu-tabs{
+  display:flex;
+  flex:1;
+  gap:4px;
+  min-width:0;
+  padding:3px;
+  background:#deeae4;
+  border-radius:6px;
+}
+.menu-tabs button{
+  display:flex;
+  flex:1;
+  justify-content:center;
+  align-items:center;
+  gap:7px;
+  padding:9px 11px;
+  border-radius:4px;
+  color:#43625c;
+  background:transparent;
+  font-size:13px;
+  white-space:nowrap;
+}
+.menu-tabs button svg{width:14px;height:14px}
+.menu-tabs button[aria-selected=true]{
+  color:#fff;
+  background:#315f5b;
+}
+.menu-actions{
+  display:flex;
+  gap:8px;
+}
+.menu-actions button{
+  display:flex;
+  flex:1;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  min-height:36px;
+  padding:8px 3px;
+  border:1px solid #d4e0da;
+  border-radius:4px;
+  background:#eef4ef;
+  color:#28554d;
+  font-size:12px;
+}
+.menu-actions button[aria-pressed=true]{background:#d3e8db;border-color:#99bfb0}
+.menu-actions i,.menu-tabs i{display:flex}
+.menu-actions button svg{width:15px;height:15px}
+#sound-state{font-size:11px;color:#41665c}
+#settings .setting-row{margin-top:10px;min-height:24px;font-size:12px}
+#settings .setting-row select,#settings .slider-label{font-size:12px}
+#settings .slider-label{margin-top:13px}
+#settings .weather-options{margin:12px 0}
+#settings #next-sea{margin:6px 0 0}
+#settings #reset-settings{font-size:12px;margin:5px 0}
+#settings h3{
+  margin:16px 0 8px;
+  padding-bottom:7px;
+  border-bottom:1px solid #d7e1db;
+  color:#305a52;
+  font-size:13px;
+  font-weight:600;
+  letter-spacing:.08em;
+}
+#menu-controls-content{
+  color:#48695e;
+  font-size:12px;
+  line-height:1.65;
+}
+#menu-controls-content p{margin:8px 0}
+@media (min-width:651px) and (pointer:fine){
+  #menu-controls-content .touch-help{display:none}
+}
+#menu-controls-content dl{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:7px 10px;
+  margin:8px 0 16px;
+}
+#menu-controls-content dt{color:#365f55}
+#menu-controls-content dd{
+  margin:0;
+  color:var(--muted);
+  text-align:right;
+  white-space:nowrap;
+}
+#settings kbd{
+  display:inline-block;
+  min-width:20px;
+  margin:0 2px;
+  padding:1px 5px;
+  border:1px solid #c6d4ce;
+  border-bottom-width:2px;
+  border-radius:3px;
+  background:#f8fbf8;
+  color:#335b52;
+  font-family:inherit;
+  font-size:11px;
+  text-align:center;
+}
+.menu-button{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  min-height:39px;
+  padding:0 13px;
+  border:1px solid #ffffff55;
+  border-radius:5px;
+  background:#143b4059;
+  color:#fff;
+  font-size:13px;
+  letter-spacing:.08em;
+  backdrop-filter:blur(12px);
+}
+.menu-button svg{width:16px;height:16px;stroke-width:1.7}
+.menu-button[aria-expanded=true]{
+  background:#f4f8f3;
+  color:var(--ink);
+  border-color:#ffffffcc;
+}
+@media(max-width:850px){
+  .menu-button{min-height:32px;padding:0 10px;font-size:12px}
+}
+@media(max-width:650px){
+  #settings{width:min(340px,calc(100% - 30px))}
+  #settings [role=tabpanel],#settings .panel-heading{padding:12px 14px}
+  .menu-tabs button{padding:8px 9px}
+  #menu-controls-content .menu-actions button{flex-direction:column;gap:4px}
+}
+@media(max-height:530px) and (max-width:650px){
+  .modes{top:43px}
+  .conditions{top:105px}
+}

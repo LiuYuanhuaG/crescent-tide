@@ -1,5 +1,5 @@
 import { MAX_PHOTOS, PHOTO_LIMIT } from './Observations.js';
-import { SPECIES } from './FishSimulation.js';
+import { MARINE_SPECIES as SPECIES } from './FishSimulation.js';
 
 const $ = id => document.getElementById(id);
 
