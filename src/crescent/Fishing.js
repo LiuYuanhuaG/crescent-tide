@@ -4,6 +4,10 @@ export const ANGLING=[
   {name:'鲷鱼',min:21,max:56,price:9,color:'#d97360',body:19},
   {name:'霞鳍鲷',min:42,max:78,price:24,color:'#e59531',body:21,rare:true},
   {name:'星点鲈',min:48,max:98,price:32,color:'#7864b8',body:16,rare:true},
+  {name:'珊瑚虾',min:8,max:24,price:7,color:'#dc795c',unit:'只'},
+  {name:'岩蟹',min:15,max:38,price:16,color:'#bd613a',unit:'只'},
+  {name:'墨云章鱼',min:35,max:95,price:25,color:'#9455a0',unit:'只',rare:true},
+  {name:'紫刺海胆',min:6,max:18,price:19,color:'#66509d',unit:'颗'},
 ];
 export const SPOTS=[
   {name:'月牙栈桥',x:96,z:13.6,yaw:0,rare:3,common:[0,1]},

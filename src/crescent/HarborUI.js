@@ -67,6 +67,8 @@ export class HarborUI {
       else if(!d.silver)button(log,'去拍一张银潮照',()=>this.start('silver'));
     }
     parent.append(log);
+    choice(parent,'潜水与料理','播种海莓，潜入鱼群，回到码头掌勺','出海备菜',
+      ()=>g.openJournal('fishing')).id='dive-link';
     if(this.harbor.warning)parent.append(node('p','本地存档不可用或版本较新，值守记录仅在本次有效。'));
     choice(parent,'海燕号 · 远洋救援','驾驶快艇、测绘外海、救援与沉船潜水','船坞',
       ()=>document.querySelector('[data-journal-tab=launch]').click()).id='launch-link';
@@ -139,6 +141,7 @@ export class HarborUI {
   }
   show(title,detail) {
     const g=this.game;
+    g.closeMenu();
     g.paused=true;g.unlockPointer();g.keys.clear();g.touch.clear();
     $('voyage-title').textContent=title;$('voyage-detail').textContent=detail;
     $('voyage-body').replaceChildren();$('voyage-choices').replaceChildren();
@@ -275,6 +278,7 @@ export class HarborUI {
     const g=this.game,h=this.harbor;
     if(this.launch.active){this.launch.interact();return;}
     if(this.fishing.active){this.fishing.press();return;}
+    if(this.fishing.diveActive){this.fishing.divePress();return;}
     if(this.run.mode==='treasure'){this.hunt.interact();return;}
     if(this.run.mode==='island'){this.island.interact();return;}
     if(!this.action)return;
@@ -291,6 +295,7 @@ export class HarborUI {
   }
   update(dt,prev,steering=0) {
     const g=this.game,h=this.harbor,r=this.run;
+    if(r.mode==='divecatch'){this.fishing.diveUpdate(dt);return;}
     if(r.mode==='treasure'){this.hunt.update(dt);return;}
     if(r.mode==='island'){this.island.update(dt,prev);return;}
     const station=this.station,bit=station===PIER?1:2;
@@ -364,6 +369,7 @@ export class HarborUI {
   hud(){
     const g=this.game,r=this.run,h=this.harbor;
     if(this.fishing.active){this.fishing.hud();return;}
+    if(this.fishing.diveActive){this.fishing.diveHud();return;}
     if(r.mode==='treasure'){this.hunt.hud();return;}
     const [p,title,detail]=this.instruction();
     this.mapPoint=p;
@@ -398,7 +404,7 @@ export class HarborUI {
   }
   draw(ctx,mx,mz) {
     const h=this.harbor,r=this.run;
-    if(this.fishing.active)return;
+    if(this.fishing.active||this.fishing.diveActive)return;
     if(this.launch.active){this.launch.draw(ctx,mx,mz);return;}
     if(r.mode==='treasure'){this.hunt.draw(ctx,mx,mz);return;}
     const path=points=>{

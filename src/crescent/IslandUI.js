@@ -2,6 +2,7 @@ import {CAMP,EVENTS,GEMS,Island,PLANS,RADII,islandHeight} from './Island.js';
 import {distance} from './Harbor.js';
 import {HomeUI} from './HomeUI.js';
 import {HOUSE} from './Home.js';
+import {RESTAURANT} from './Restaurant.js';
 
 const $=id=>document.getElementById(id);
 function add(parent,tag,text,cls=''){
@@ -133,6 +134,9 @@ export class IslandUI {
     const g=this.g,b=this.book,t=b.data.trip,r=this.ui.run;
     r.index=!t?3:t.landed?2:t.bonus?1:0;
     const camp={...CAMP,y:4.2};
+    if(!t&&b.data.restaurant.level&&distance(g.position,RESTAURANT)<6.5){
+      return [{...RESTAURANT,hideMarker:true},RESTAURANT.name,this.home.atDiner?'按 E 经营小馆':'靠近条纹篷下的餐台'];
+    }
     if(!t&&b.data.home.level&&distance(g.position,HOUSE)<12){
       return [{...HOUSE,y:4,hideMarker:true},'风铃小筑',this.home.action?'按 E '+this.home.action:'靠近菜圃，或从木廊走进屋内'];
     }

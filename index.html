@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./src/crescent/viewfinder.css">
   <link rel="stylesheet" href="./src/crescent/harbor.css">
   <link rel="stylesheet" href="./src/crescent/fishing.css">
+  <link rel="stylesheet" href="./src/crescent/menu.css">
 </head>
 <body>
   <main id="app" aria-label="月牙堤三维海域"></main>
@@ -29,9 +30,9 @@
       <div class="tools">
         <button class="icon-button" id="backpack-open" aria-label="背包" title="背包 (B)" aria-haspopup="dialog"><i data-icon="backpack"></i></button>
         <button class="icon-button" id="journal-open" aria-label="观察日志" title="观察日志 (L)"><i data-icon="eye"></i></button>
-        <button class="icon-button" id="sound" aria-label="开启海浪声音" title="海浪声音"><i data-icon="volume-x"></i></button>
-        <button class="icon-button" id="settings-open" aria-label="海域设置" title="海域设置"><i data-icon="settings-2"></i></button>
-        <button class="icon-button desktop" id="fullscreen" aria-label="全屏" title="全屏"><i data-icon="maximize"></i></button>
+        <button class="menu-button" id="settings-open" aria-controls="settings" aria-expanded="false" title="游戏菜单">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>菜单
+        </button>
       </div>
     </header>
     <div class="conditions"><span><i data-icon="sun" id="weather-icon"></i><span id="weather-name">晴朗</span></span><span><i data-icon="wind"></i><b id="wind-label">7.0</b> m/s</span><span><i data-icon="waves"></i><b id="wave-label">0.68</b> m</span></div>
@@ -54,6 +55,15 @@
         <button id="fish-action"></button>
         <button id="fish-market">渔市</button>
       </div>
+    </section>
+    <div id="net-target" hidden><span></span></div>
+    <section id="dive-panel" hidden aria-label="潜水捕捞">
+      <div class="angling-head"><b id="dive-site"></b><span id="dive-air-value"></span></div>
+      <div class="dive-air-track"><i id="dive-air-fill"></i></div>
+      <div id="net-streak"><span></span><b></b></div>
+      <p id="dive-tip"></p>
+      <div id="dive-catch-track"><i id="dive-catch-progress"></i></div>
+      <div class="angling-actions"><button id="dive-action"></button><button id="dive-leave">回港料理</button></div>
     </section>
     <div id="surf-feedback" hidden><span id="surf-state">逐浪</span><b id="surf-score"></b></div>
     <section id="viewfinder" aria-label="全屏取景" hidden>
@@ -78,27 +88,75 @@
     <div id="photo-flash" aria-hidden="true"></div>
     <div id="toast" role="status"></div>
     <div id="reticle" aria-hidden="true"></div>
-    <aside id="settings" hidden>
-      <div class="panel-heading"><div><span class="eyebrow">OCEAN CONDITIONS</span><h2>这一刻的海</h2></div><button class="icon-button" id="settings-close" aria-label="关闭设置"><i data-icon="x"></i></button></div>
-      <div class="setting-row"><label for="dynamic-sea">自由探索 · 动态海况</label><input id="dynamic-sea" type="checkbox" role="switch" checked></div>
-      <button id="next-sea" class="text-button">转入下一海况</button>
-      <label class="slider-label" for="time">日光<span id="time-value">15:30</span></label><input id="time" type="range" min="6" max="19" step=".1" value="15.5">
-      <div class="weather-options" role="group" aria-label="天气">
-        <button class="active" data-weather="0" title="晴朗" aria-label="晴朗"><i data-icon="sun"></i></button>
-        <button data-weather="1" title="少云" aria-label="少云"><i data-icon="cloud-sun"></i></button>
-        <button data-weather="2" title="多云" aria-label="多云"><i data-icon="cloud"></i></button>
-        <button data-weather="3" title="阴天" aria-label="阴天"><i data-icon="cloud-rain"></i></button>
+    <aside id="settings" hidden aria-label="游戏菜单">
+      <div class="panel-heading">
+        <div class="menu-tabs" role="tablist" aria-label="菜单分类">
+          <button id="menu-settings-tab" role="tab" aria-controls="menu-settings-content" aria-selected="true"><i data-icon="settings-2"></i>游戏设置</button>
+          <button id="menu-controls-tab" role="tab" aria-controls="menu-controls-content" aria-selected="false" tabindex="-1"><i data-icon="compass"></i>操作</button>
+        </div>
+        <button class="icon-button" id="settings-close" aria-label="关闭菜单"><i data-icon="x"></i></button>
       </div>
-      <label class="slider-label" for="wind">风速<span><output id="wind-value">7.0</output> m/s</span></label><input id="wind" type="range" min="3" max="14" step=".5" value="7">
-      <label class="slider-label" for="chop">浪峰锐度<span id="chop-value">0.90</span></label><input id="chop" type="range" min=".3" max="1.8" step=".05" value=".9">
-      <label class="slider-label" for="swell">近岸浪高<span><output id="swell-value">0.68</output> m</span></label><input id="swell" type="range" min=".2" max="1.8" step=".02" value=".68">
-      <div class="setting-row"><label for="foam">白浪泡沫</label><input id="foam" type="checkbox" role="switch" checked></div>
-      <div class="setting-row"><label for="quality">画质</label><select id="quality"><option value=".55">流畅</option><option value=".75" selected>均衡</option><option value="1">精细</option></select></div>
-      <div class="setting-row"><label for="comfort">镜头稳定</label><input id="comfort" type="checkbox" role="switch" checked></div>
-      <div class="setting-row"><label for="droplets">镜头水滴</label><input id="droplets" type="checkbox" role="switch" checked></div>
-      <div class="setting-row"><label for="debug">观测视图</label><select id="debug"><option value="0">真实海域</option><option value="2">波面法线</option><option value="3">泡沫压缩</option><option value="6">光线路径</option><option value="7">折射海底</option><option value="8">水深</option><option value="10">反射权重</option></select></div>
-      <button id="reset-settings" class="text-button"><i data-icon="rotate-ccw"></i>恢复海况</button>
-      <div class="panel-foot"><span>WebGPU / FFT 256² × 4</span><span id="fps">-- FPS</span></div>
+      <section id="menu-settings-content" role="tabpanel" aria-labelledby="menu-settings-tab">
+        <div class="menu-actions">
+          <button id="sound" aria-pressed="false"><i id="sound-icon" data-icon="volume-x"></i>海浪声<span id="sound-state">关</span></button>
+          <button id="fullscreen" aria-pressed="false"><i data-icon="maximize"></i><span id="fullscreen-label">全屏</span></button>
+        </div>
+        <h3>画面与镜头</h3>
+        <div class="setting-row"><label for="quality">画质</label><select id="quality"><option value=".55">流畅</option><option value=".75" selected>均衡</option><option value="1">精细</option></select></div>
+        <div class="setting-row"><label for="comfort">镜头稳定</label><input id="comfort" type="checkbox" role="switch" checked></div>
+        <div class="setting-row"><label for="droplets">镜头水滴</label><input id="droplets" type="checkbox" role="switch" checked></div>
+        <h3>海况</h3>
+        <div class="setting-row"><label for="dynamic-sea">自由探索 · 动态海况</label><input id="dynamic-sea" type="checkbox" role="switch" checked></div>
+        <button id="next-sea" class="text-button">转入下一海况</button>
+        <label class="slider-label" for="time">日光<span id="time-value">15:30</span></label><input id="time" type="range" min="6" max="19" step=".1" value="15.5">
+        <div class="weather-options" role="group" aria-label="天气">
+          <button class="active" data-weather="0" title="晴朗" aria-label="晴朗"><i data-icon="sun"></i></button>
+          <button data-weather="1" title="少云" aria-label="少云"><i data-icon="cloud-sun"></i></button>
+          <button data-weather="2" title="多云" aria-label="多云"><i data-icon="cloud"></i></button>
+          <button data-weather="3" title="阴天" aria-label="阴天"><i data-icon="cloud-rain"></i></button>
+        </div>
+        <label class="slider-label" for="wind">风速<span><output id="wind-value">7.0</output> m/s</span></label><input id="wind" type="range" min="3" max="14" step=".5" value="7">
+        <label class="slider-label" for="chop">浪峰锐度<span id="chop-value">0.90</span></label><input id="chop" type="range" min=".3" max="1.8" step=".05" value=".9">
+        <label class="slider-label" for="swell">近岸浪高<span><output id="swell-value">0.68</output> m</span></label><input id="swell" type="range" min=".2" max="1.8" step=".02" value=".68">
+        <div class="setting-row"><label for="foam">白浪泡沫</label><input id="foam" type="checkbox" role="switch" checked></div>
+        <div class="setting-row"><label for="debug">观测视图</label><select id="debug"><option value="0">真实海域</option><option value="2">波面法线</option><option value="3">泡沫压缩</option><option value="6">光线路径</option><option value="7">折射海底</option><option value="8">水深</option><option value="10">反射权重</option></select></div>
+        <button id="reset-settings" class="text-button"><i data-icon="rotate-ccw"></i>恢复海况</button>
+        <div class="panel-foot"><span>WebGPU / FFT 256² × 4</span><span id="fps">-- FPS</span></div>
+      </section>
+      <section id="menu-controls-content" role="tabpanel" aria-labelledby="menu-controls-tab" hidden>
+        <div class="menu-actions">
+          <button id="menu-pause"><i data-icon="pause"></i>暂停</button>
+          <button id="level-view"><i data-icon="compass"></i>视线回正</button>
+          <button id="reset-position"><i data-icon="rotate-ccw"></i><span id="reset-label">返回起点</span></button>
+        </div>
+        <h3>移动与视角</h3>
+        <p>拖动画面环顾，电脑上单击画面可锁定鼠标。</p>
+        <p class="touch-help">触屏用左右两侧的方向键移动。按住风形按钮加速，点底部 ↑ 跳跃或腾空，水中按住 ↑ 上浮、↓ 下潜。</p>
+        <dl>
+          <dt>前进 / 后退</dt><dd><kbd>W</kbd><kbd>S</kbd> 或 <kbd>↑</kbd><kbd>↓</kbd></dd>
+          <dt>侧移 / 冲浪转向</dt><dd><kbd>A</kbd><kbd>D</kbd></dd>
+          <dt>左右转向</dt><dd><kbd>←</kbd><kbd>→</kbd></dd>
+          <dt>加速 / 冲浪腾空</dt><dd><kbd>Shift</kbd> / <kbd>J</kbd></dd>
+          <dt>跳跃 / 上浮</dt><dd><kbd>空格</kbd></dd>
+          <dt>下潜</dt><dd><kbd>C</kbd> 或 <kbd>Ctrl</kbd></dd>
+        </dl>
+        <h3>探索与装备</h3>
+        <dl>
+          <dt>互动</dt><dd><kbd>E</kbd></dd>
+          <dt>选取快捷物品</dt><dd><kbd>1–5</kbd></dd>
+          <dt>使用 / 收起冲浪板</dt><dd><kbd>F</kbd></dd>
+          <dt>使用 / 收起相机</dt><dd><kbd>Q</kbd></dd>
+          <dt>拍照</dt><dd><kbd>Enter</kbd> 或鼠标左键</dd>
+          <dt>背包 / 观察日志</dt><dd><kbd>B</kbd> / <kbd>L</kbd></dd>
+          <dt>航向辅助 / 切换潜水目标</dt><dd><kbd>H</kbd> / <kbd>T</kbd></dd>
+        </dl>
+        <h3>游戏</h3>
+        <dl>
+          <dt>开关海浪声</dt><dd><kbd>M</kbd></dd>
+          <dt>返回起点 / 重开挑战</dt><dd><kbd>R</kbd></dd>
+          <dt>关闭菜单 / 暂停 / 继续</dt><dd><kbd>Esc</kbd></dd>
+        </dl>
+      </section>
     </aside>
     <section class="telemetry" aria-label="航行状态">
       <div id="movement-state">步行</div>
@@ -112,12 +170,10 @@
       <div id="race-actions" hidden><button class="round-tool" id="restart" title="重新开始 (R)" aria-label="重新开始"><i data-icon="rotate-ccw"></i></button></div>
       <div id="quickbar" role="group" aria-label="快捷物品栏"></div>
       <div class="view-tools">
-        <button class="view-button" id="level-view" title="视线回正" aria-label="视线回正"><i data-icon="compass"></i></button>
         <button class="view-button" data-control="fast" title="加速 (Shift)" aria-label="加速"><i data-icon="wind"></i></button>
         <button class="view-button" id="descend" data-control="down" title="下潜 (Ctrl / C)" aria-label="下潜" disabled><i data-icon="arrow-down"></i></button>
         <button class="view-button" id="ascend" data-control="up" title="跳跃 / 上浮 (空格)" aria-label="跳跃或上浮"><i data-icon="arrow-up"></i></button>
         <span></span><button class="view-button" id="pause" title="暂停 (Esc)" aria-label="暂停"><i data-icon="pause"></i></button>
-        <button class="view-button" id="reset-position" title="返回起点 (R)" aria-label="返回起点"><i data-icon="rotate-ccw"></i></button>
       </div>
     </div>
     <div class="minimap"><div class="map-head"><span>月牙海域</span><span>N ↑</span></div><canvas id="map" width="400" height="280" aria-label="海湾与浮标地图"></canvas><div class="map-foot"><span id="map-status">自由逐浪</span><span id="best-time">最佳 --:--</span></div></div>
@@ -141,7 +197,7 @@
       <button role="tab" data-journal-tab="harbor" aria-selected="false" tabindex="-1"><i data-icon="compass"></i>海湾值守</button>
       <button role="tab" data-journal-tab="treasure" aria-selected="false" tabindex="-1"><i data-icon="flag"></i>寻宝</button>
       <button role="tab" data-journal-tab="island" aria-selected="false" tabindex="-1"><i data-icon="compass"></i>营地</button>
-      <button role="tab" data-journal-tab="fishing" aria-selected="false" tabindex="-1"><i data-icon="waves"></i>海钓</button>
+      <button role="tab" data-journal-tab="fishing" aria-selected="false" tabindex="-1"><i data-icon="waves"></i>潜水与海钓</button>
       <button role="tab" data-journal-tab="launch" aria-selected="false" tabindex="-1"><i data-icon="compass"></i>船坞</button>
       <button role="tab" data-journal-tab="home" aria-selected="false" tabindex="-1"><i data-icon="sun"></i>家园</button>
     </nav>

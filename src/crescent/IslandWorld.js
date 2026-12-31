@@ -4,6 +4,8 @@ import {CAMP,SITES,GEMS} from './Island.js';
 import {V,group,mesh,box,taper,loop,beam} from './Props.js';
 import {makeHome} from './HomeWorld.js';
 import {makeYard} from './YardWorld.js';
+import {makeRestaurant} from './RestaurantWorld.js';
+import {makeFestival} from './FestivalWorld.js';
 
 export function makeIsland(scene,colliders,heightAt,{wood,stone,white,red,dark}){
   const paint=(name,color,emissive=0)=>new Material({name,color,emissive,roughness:.65});
@@ -14,6 +16,8 @@ export function makeIsland(scene,colliders,heightAt,{wood,stone,white,red,dark})
   const home=makeHome(island,colliders,{wood,white,dark,teal,red,gold,lamp,sail});
   home.root.visible=false;
   const yard=makeYard(island,colliders,heightAt,{wood,white,teal,red,gold,sail});
+  const restaurant=makeRestaurant(island,colliders,heightAt,{wood,white,teal,red,gold,sail,dark});
+  const festival=makeFestival(restaurant.root,{wood,dark,gold,lamp});
   const at=(x,z)=>group(island,x,heightAt(x,z),z);
   function block(root,radius,h){
     const {x,y,z}=root.position;
@@ -113,10 +117,12 @@ export function makeIsland(scene,colliders,heightAt,{wood,stone,white,red,dark})
   taper(crate,white,0,1.68,0,.026,.026,2.25);
   const buildings=[['tent',tent,tentWall],['mast',mast,mastWall],['case',shelf,shelfWall]];
   for(const [,,wall] of buildings)wall.builtTop=wall.top;
-  return {tent,mast,shelf,display,lights,home,yard,update(book,run,time){
+  return {tent,mast,shelf,display,lights,home,yard,restaurant,festival,update(book,run,time){
     const d=book.data,t=run?.mode==='island'?d.trip:null;
     home.update(d.home,time);
     yard.update(book.yard,time);
+    restaurant.update(d.restaurant,time);
+    festival.update(book.restaurant,time);
     lights.visible=d.best>=3;post.top=lights.visible?6.64:-100;
     for(const [id,obj,wall] of buildings){
       obj.visible=d.built.includes(id);wall.top=obj.visible?wall.builtTop:-100;

@@ -1,18 +1,21 @@
 import * as E from '../engine/index.js';
 import { Material } from '../engine/webgpu.js';
-import { FishSimulation, SPECIES } from './FishSimulation.js';
+import { FishSimulation, MARINE_SPECIES } from './FishSimulation.js';
+import { makeInvertebrate } from './Invertebrates.js';
 import { Visitors } from './Visitors.js';
 
 const palettes = [
   { back: [ .055, .23, .24 ], flank: [ .49, .68, .68 ], belly: [ .83, .88, .8 ], fin: [ .24, .38, .35 ] },
   { back: [ .045, .19, .22 ], flank: [ .42, .64, .65 ], belly: [ .79, .85, .77 ], fin: [ .12, .27, .24 ] },
   { back: [ .24, .29, .28 ], flank: [ .65, .65, .51 ], belly: [ .85, .81, .67 ], fin: [ .37, .37, .23 ] },
+
 ];
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 export function makeFishGeometry(species) {
   const p = [], colors = [], uv = [], indices = [];
-  const sp = SPECIES[species], palette = palettes[species];
+  const sp = MARINE_SPECIES[species], palette = palettes[species];
+  if(species>=5)return makeInvertebrate(sp.id);
   const vertex = (x, y, z, color, type = 0) => {
     const i = p.length / 3;
     p.push(x, y, z); colors.push(...color); uv.push(z, type); return i;
@@ -74,17 +77,17 @@ export function makeFishGeometry(species) {
 
 function makeFishMaterial(species) {
   return new Material({
-    name: `${SPECIES[species].id} scales`, vertexColors: true, side: 'double',
+    name: `${MARINE_SPECIES[species].id} scales`, vertexColors: true, side: 'double',
     color: 0xffffff, roughness: .32, metalness: .12, receiveShadows: true,
     attributes: { swim: 'vec2f', prev0: 'vec4f', prev1: 'vec4f', prev2: 'vec4f', prev3: 'vec4f' },
     varyings: { fishLocal: 'vec3f' },
     vertex: /* wgsl */`
 o.fishLocal = v.position;
-let tail = clamp( ( 0.24 - v.position.z ) / 0.94, 0.0, 1.0 );
-let a = frame.time * ${SPECIES[species].beat} + v.swim.x - v.position.z * 5.4;
+let tail = ${species>=5?'v.uv.x':'clamp( ( 0.24 - v.position.z ) / 0.94, 0.0, 1.0 )'};
+let a = frame.time * ${MARINE_SPECIES[species].beat} + v.swim.x - v.position.z * 5.4;
 let bend = sin( a ) * tail * tail * 0.13;
 let slope = cos( a ) * -5.4 * tail * tail * 0.13 - sin( a ) * tail * 0.2766;
-let prevBend = sin( a - frame.dt * ${SPECIES[species].beat} ) * tail * tail * 0.13;
+let prevBend = sin( a - frame.dt * ${MARINE_SPECIES[species].beat} ) * tail * tail * 0.13;
 let prevPosition = v.position + vec3f( prevBend, 0.0, 0.0 );
 v.position.x += bend;
 v.normal = normalize( vec3f( v.normal.x, v.normal.y, v.normal.z - slope * v.normal.x ) );
@@ -98,7 +101,7 @@ v.prevWorldPos = ( mat4x4f( v.prev0, v.prev1, v.prev2, v.prev3 ) * vec4f( prevPo
     surface: /* wgsl */`
 let p = in.vs.fishLocal;
 if ( in.uv.y < 0.5 ) {
-  let back = smoothstep( 0.0, ${SPECIES[species].height * .6}, p.y );
+  let back = smoothstep( 0.0, ${MARINE_SPECIES[species].height * .6}, p.y );
   ${species === 1 ? `
   let stripe = smoothstep( 0.72, 0.9, sin( p.z * 95.0 + sin( p.y * 68.0 ) * 1.8 ) );
   s.albedo *= 1.0 - stripe * back * 0.72;` : species === 2 ? `
@@ -131,8 +134,9 @@ export class MarineLife {
     this.visitors=new Visitors(this.root,query,heightAt);
     this.subjects=[...this.simulation.fish,...this.visitors.animals];
     this.transform = new E.Object3D();
-    this.batches = SPECIES.map((sp, species) => {
-      const members = this.simulation.fish.filter(f => f.species === species);
+    this.batches = [0,1,2,2,1,5,6,7,8].map((species, variant) => {
+      const sp=MARINE_SPECIES[species];
+      const members = this.simulation.fish.filter(f => (f.school.index===14?3:f.school.index===15?4:f.species)===variant);
       const geometry = makeFishGeometry(species);
       geometry.setAttribute('swim', new E.InstancedBufferAttribute(
         new Float32Array(members.flatMap(f => [f.phase, f.size])), 2));
@@ -140,9 +144,10 @@ export class MarineLife {
       for (let i = 0; i < 4; i++)
         geometry.setAttribute('prev' + i, new E.InterleavedBufferAttribute(previous, 4, i * 4));
       const mesh = new E.InstancedMesh(geometry, makeFishMaterial(species), members.length);
+      if(variant===3||variant===4)mesh.material.uniforms.color.value.setHex(variant===3?0xff9841:0xb29cff);
       mesh.name = sp.name; mesh.frustumCulled = false; mesh.castShadow = false;
       this.root.add(mesh);
-      return { mesh, members, previous };
+      return { mesh, members, previous, variant };
     });
     this.writeTransforms(true);
   }
@@ -163,10 +168,10 @@ export class MarineLife {
   }
   writeTransforms(initial = false) {
     const o = this.transform;
-    for (const {mesh, members, previous} of this.batches) {
+    for (const {mesh, members, previous, variant} of this.batches) {
       previous.array.set(mesh.instanceMatrix.array);
       for (let i = 0; i < members.length; i++) {
-        const f = members[i], size = SPECIES[f.species].length * f.size;
+        const f = members[i], size = MARINE_SPECIES[f.species].length * f.size * (variant===3||variant===4?1.3:1);
         o.position.set(f.x, f.y, f.z);
         o.rotation.set(f.pitch, f.yaw, f.roll, 'YXZ');
         o.scale.setScalar(f.visible ? size : 0); o.updateMatrix();

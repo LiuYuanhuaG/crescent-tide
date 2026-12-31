@@ -202,3 +202,89 @@
 .stamps .inked{color:#a54023;border:3px double;background:#fff4dc}
 .garden-task{padding:7px 0;border-top:1px solid #d2e1d8}.garden-task small{margin-left:auto}.garden-task button{min-width:78px}
 @media(max-width:560px){.garden-grid,.garden-pair{gap:5px}.garden-pair{grid-template-columns:1fr;gap:12px}.garden .seeds button{padding:8px 1px}.garden-grid small{font-size:10px}.garden-head span,.garden-task{gap:5px}.garden-task button{min-width:62px}.garden-head span{gap:6px}.home-switch button{padding:9px 2px}}
+.home-switch{grid-template-columns:repeat(4,minmax(0,1fr))}
+.restaurant-panel{font-size:12px;line-height:1.55;color:#204c48}
+.restaurant-panel button{padding:10px 12px;border-radius:5px;background:#255d54;color:#fff6dc;font-size:12px;min-height:36px}
+.restaurant-panel button+button{margin-left:6px}
+.restaurant-panel button:disabled{background:#dce6de;color:#537167;opacity:1}
+.diner-head,.cook-upgrade,.menu-head{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.diner-head,.cook-pan{border-radius:8px;background:#15483f;color:#fff1cf;padding:17px;border-top:9px solid;border-image:repeating-linear-gradient(90deg,#d46744 0 21px,#ffedbe 21px 42px) 9}
+.restaurant-panel small{font-size:11px}
+.diner-head button,.cook-pan button{color:#16463e;background:#fce9bd}
+#journal-content .diner-head h3,#journal-content .cook-pan h3{font-size:20px;margin:4px 0}
+.cook-upgrade{background:#e4eee7;padding:10px;margin-top:9px;border-radius:6px}
+.cook-upgrade span{flex:1 1 180px}
+.restaurant-orders,.recipe-grid{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.restaurant-ticket{border-radius:6px;background:#fae8c7;padding:12px 14px;border-left:4px solid #bd693d}
+#journal-content .restaurant-ticket h3{margin:5px 0 8px}
+.restaurant-ticket button+button,.menu-head button{background:#fff9ea;color:#24584e}
+.menu-head{margin:15px 0 9px;justify-content:flex-end;gap:4px}.menu-head h3{margin-right:auto!important}
+.recipe-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.recipe-card{display:flex;gap:6px;flex-direction:column;padding:12px;background:#e6eee7;border-radius:7px;border:1px solid #cedcd4}
+.recipe-card.requested{background:#fffaec;border-color:#d09c50}
+.recipe-card.locked{background:#edf0ed;color:#62756f;border-style:dashed}
+.recipe-card h3 i{font-style:normal;font-size:18px;margin-right:5px;vertical-align:middle}
+.recipe-source{color:#894826}
+@media(max-width:420px){.recipe-card h3 i{display:block}}
+.recipe-card button{margin-top:auto}.recipe-card button+button{margin:0;background:#f8cf7c;color:#51341b}
+.cook-pan{text-align:center;padding:24px 16px}#journal-content .cook-pan p{color:#f7efd9}
+.cook-track{height:20px;background:linear-gradient(90deg,#72aba3 58%,#ffcd60 58% 86%,#d7784f 86%);border-radius:5px;position:relative;margin:28px auto;max-width:480px}
+.cook-track i{position:absolute;top:-7px;width:6px;height:34px;margin-left:-3px;border-radius:4px;background:white;box-shadow:0 1px 4px #0008}
+.cook-track.perfect{outline:2px solid #fff0c1}
+@media(max-width:620px){.recipe-grid{grid-template-columns:1fr 1fr}.recipe-card{padding:9px}.restaurant-panel button{padding:9px 6px}.menu-head button+button{margin-left:0}.home-switch button{font-size:11px}}
+.festival{font-size:12px;line-height:1.55;color:#204c48}
+.fest-banner{position:relative;border-radius:10px;background:linear-gradient(120deg,#15483f,#0c3a50);color:#fff1cf;padding:20px;overflow:hidden}
+#journal-content .fest-banner h3{font-size:20px;margin:4px 0}
+.fest-stars{position:absolute;right:6%;top:25%;font-size:33px;color:#ffc85b;letter-spacing:5px;transform:rotate(-6deg)}
+.fest-stars i{font-style:normal}.fest-stars i:nth-child(2){display:inline-block;transform:translateY(-9px)}
+.festival small{font-size:11px}.fest-goals .lit small{color:#894826}
+.restaurant-panel #diner-festival{margin-bottom:10px;background:#e1ede4;color:#204c48}
+.fest-goals,.fest-mail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.fest-goals section,.fest-mail section{display:flex;flex-direction:column;gap:5px;border-radius:7px;background:#e6eee7;padding:12px}
+.fest-goals section.lit,.fest-mail section.delivered{background:#ffefc6;border:1px solid #d09c50}
+.fest-paths{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}
+.fest-paths button,.fest-show button,.fest-mail button{padding:9px 12px;border-radius:5px;background:#255d54;color:#fff6dc;font-size:12px}
+.fest-show{display:flex;gap:7px;align-items:center;flex-wrap:wrap;background:#e4eee7;padding:10px;border-radius:6px}
+.fest-show button[aria-pressed=true]{outline:2px solid #255d54;outline-offset:1px;background:#15483f}
+.fest-show button[data-wish]:before{content:'';display:inline-block;width:10px;height:12px;border-radius:4px;background:var(--wish);margin-right:5px;vertical-align:middle}
+.fest-mail{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fest-night{margin:12px 0;padding:18px;border-radius:10px;background:radial-gradient(ellipse at top right,#345978,transparent 62%),linear-gradient(145deg,#142c48,#113938);color:#fdf2cb;display:flex;flex-direction:column;gap:10px}
+.fest-night button{padding:10px 14px;border-radius:6px;background:#ffe2a6;color:#263448;font-size:12px}
+.fest-night button:focus-visible{outline:3px solid white;outline-offset:2px}
+#journal-content .fest-night h3{font-size:19px;margin:0;color:#fff5d9}
+.fest-night small{color:#cae7e2}
+#fest-night-go,#night-exit{background:#ffffff17;color:#fff7df}
+.restaurant-panel #diner-night{margin:0 0 10px;background:#233e56;color:#ffe5a7}
+.night-row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.night-row h3{margin:0}.night-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:7px 0}
+.night-board button{min-height:86px;padding:5px;background:linear-gradient(145deg,#245b59,#113d4d);color:#fff5d9;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;border:1px solid #6aa29d}
+.night-board button.turned,.night-board button.matched{background:#fff2d2;color:#3b2b1b;border-color:#fff4c2}
+.night-board button.matched{background:var(--glow);box-shadow:inset 0 0 0 3px #ffffff4d}
+.night-board small{color:inherit}
+.night-board button:disabled{opacity:1}.night-board i{font-style:normal;font-size:24px;min-height:26px}
+.paper-lamp{position:relative;width:26px;height:28px;background:repeating-linear-gradient(#ffffff16 0 3px,#0002 3px 4px),var(--glow);border-radius:45%;box-shadow:0 0 17px color-mix(in srgb,var(--glow) 40%,transparent)}
+.paper-lamp:before,.paper-lamp:after{content:'';position:absolute;left:7px;top:-2px;width:12px;height:4px;background:#f6cf7a;border-radius:1px}
+.paper-lamp:after{top:auto;bottom:-2px}
+.night-records{display:flex;gap:6px;flex-wrap:wrap}.night-records span{padding:5px 9px;border-radius:4px;background:#0c253c;font-size:11px}
+.night-tip{min-height:18px}
+.tide-week{padding:18px;margin:14px 0;border-radius:10px;background:linear-gradient(115deg,#f9efd5,#fffaed);border:1px solid #dfcea5;color:#304c46}
+.week-row,.week-rank{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#journal-content .tide-week h3{margin:2px 0 0;font-size:20px}
+.week-score{font-size:23px;color:#9a522b;font-variant-numeric:tabular-nums}
+.week-goals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:13px 0}
+.week-goals button{display:grid;gap:4px;padding:12px;background:#fffdf6;text-align:left;border-radius:6px;color:#21564e;font-size:12px}
+.week-goals button:hover,.week-goals button:focus-visible{outline:1px solid #357b6c}
+.week-goals b{font-size:17px}
+.week-goals progress{accent-color:#267b66;width:100%;height:9px}
+.week-goals small{color:#866035}
+.week-rank{justify-content:flex-start;border-top:1px dashed #d2ba91;margin:12px 0 8px;padding-top:10px}
+.week-rank span{background:#f5e7c8;border-radius:4px;padding:4px 8px;font-size:11px}
+.week-rank .current,#week-claim{background:#22594f;color:#fff6dc}
+#week-claim{padding:10px 15px;border-radius:6px;font-size:12px}
+.restaurant-panel #diner-week{background:#fae8c7;color:#693e21;margin-bottom:10px}
+@media(max-width:480px){
+  .tide-week{padding:11px}.week-goals{gap:4px}.week-goals button{padding:8px 4px;font-size:11px;text-align:center}
+  .week-goals b,.week-score{font-size:15px}.week-goals small{font-size:10px}
+}
+@media(max-width:480px){.fest-night{padding:12px}.night-board{gap:5px}.night-board button{min-height:70px;padding:4px 0}.night-row{gap:5px}.restaurant-panel #diner-night{margin-left:0}}
+@media(max-width:620px){.home-switch{grid-template-columns:1fr 1fr}.fest-goals,.fest-mail{grid-template-columns:1fr}.fest-stars{position:static;transform:none;font-size:21px;margin-top:6px}.fest-stars i:nth-child(2){transform:none}}

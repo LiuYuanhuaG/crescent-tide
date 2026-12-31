@@ -79,10 +79,11 @@ export class LaunchUI{
     for(const p of [...REFITS,...DIVE_GEAR]){
       if(p===DIVE_GEAR[0])add(parent,'h3','潜水装备','equipment-heading');
       const owned=b.has(p.id);
-      const row=button(parent,'',()=>{if(!this.active&&b.buy(p.id)){g.chime(850);g.journal.render();}},'voyage-choice island-plan');
-      row.dataset.refit=p.id;row.disabled=this.active||owned||b.wallet.coins<p.price;
+      const busy=this.active||this.ui.fishing.diveActive;
+      const row=button(parent,'',()=>{if(!busy&&b.buy(p.id)){g.chime(850);g.journal.render();}},'voyage-choice island-plan');
+      row.dataset.refit=p.id;row.disabled=busy||owned||b.wallet.coins<p.price;
       const t=add(row,'span',p.name);add(t,'small',p.detail);
-      add(row,'b',owned?'已改装':this.active?'回港改装':`${p.price} 贝`);
+      add(row,'b',owned?'已改装':busy?'回港改装':`${p.price} 贝`);
     }
     add(parent,'h3','白鲸号 · 遗物图鉴','equipment-heading');
     for(const t of RELICS)add(parent,'p',`${t.name} · ${t.pay} 贝　${d.relics.includes(t.id)?t.note:'带回月牙港后解锁'}`);

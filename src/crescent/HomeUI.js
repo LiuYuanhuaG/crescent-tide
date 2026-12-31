@@ -3,6 +3,9 @@ import {GEMS} from './Island.js';
 import {RELICS} from './Salvage.js';
 import {JEWELS} from './Grotto.js';
 import {YardUI} from './YardUI.js';
+import {RestaurantUI} from './RestaurantUI.js';
+import {renderFestival} from './FestivalUI.js';
+import {RESTAURANT} from './Restaurant.js';
 import {BEDS,HUTCH,PERCH,TASKS} from './Yard.js';
 
 const catalog=[
@@ -35,19 +38,24 @@ export class HomeUI{
   constructor(island){
     this.island=island;this.g=island.g;this.book=new Home(island.book);this.slot=0;
     this.garden=new YardUI(this);
+    this.diner=new RestaurantUI(this);this.section='room';
   }
   get outside(){
     const p=this.g.position;
     return !!this.book.data.level&&this.g.player.mode==='walk'&&
       [HUTCH,PERCH,...BEDS.slice(0,this.book.data.level)].some(q=>Math.hypot(p.x-q.x,p.z-q.z)<2.35);
   }
-  get action(){return this.outside?'打理庭院':this.near?'布置家园':'';}
-  open(){this.showYard=this.outside;this.garden.note='';this.g.openJournal('home');}
+  get atDiner(){
+    const p=this.g.position;
+    return !!this.book.camp.restaurant.level&&this.g.player.mode==='walk'&&Math.hypot(p.x-RESTAURANT.x,p.z-RESTAURANT.z)<3.1;
+  }
+  get action(){return this.atDiner?'经营小馆':this.outside?'打理庭院':this.near?'布置家园':'';}
+  open(){this.section=this.atDiner?'diner':this.outside?'yard':'room';this.garden.note='';this.g.openJournal('home');}
   rewardLink(choices,id){
     const t=this.garden.yard.data.today,task=TASKS.find(v=>v.id===id);
     if(t.progress[id]<task.goal||t.claimed.includes(id))return;
     button(choices,`庭院委托完成 · 去领 ${task.pay} 贝`,()=>{
-      this.island.ui.dismiss();this.showYard=true;this.garden.note='';
+      this.island.ui.dismiss();this.section='yard';this.garden.note='';
       this.g.openJournal('home');
       document.querySelector(`[data-task="${id}"]`)?.scrollIntoView({block:'center'});
     },'voyage-choice').id='yard-reward';
@@ -56,11 +64,13 @@ export class HomeUI{
     const p=this.g.position;
     return !!this.book.data.level&&this.g.player.mode==='walk'&&Math.abs(p.x-HOUSE.x)<3.7&&Math.abs(p.z-HOUSE.z+1)<4.35;
   }
-  visit(){
+  visit(diner=false){
     const g=this.g,t=this.book.camp.trip;
     if(!this.book.data.level||t&&!t.landed)return;
     g.closeJournal();g.freeMode();g.tracked=null;g.harbor.start('island');
-    g.resetPosition(false,{x:HOUSE.x,z:HOUSE.z-11.2,yaw:0});g.pitch=this.showYard?-.09:.14;
+    g.resetPosition(false,diner?{x:RESTAURANT.x,z:RESTAURANT.z+5.6,yaw:Math.PI}:{x:HOUSE.x,z:HOUSE.z-11.2,yaw:0});
+    g.pitch=diner?-.05:this.section==='yard'?-.09:.14;
+    if(diner&&this.section==='festival')g.pitch=this.book.camp.restaurant.night.claimed?.025:.22;
     g.syncMode();g.updateGateColors();g.engine.canvas.focus({preventScroll:true});
   }
   tick(){
@@ -71,8 +81,12 @@ export class HomeUI{
     this.lastSecond=sec;y.sync();
     if(!this.g.journal.dialog.open||this.g.journal.tab!=='home')return;
     this.updateIncome();
-    if(this.showYard)this.garden.tick();
-    else this.yardLabel();
+    this.yardLabel();
+    if(this.section==='yard')this.garden.tick();
+    if(this.section==='festival'&&this.festDay!==y.data.today.day)this.g.journal.render();
+    if(this.section==='diner'&&this.island.book.restaurant.sync()){
+      this.diner.note='新一天的预约到了，未出锅的食材已保留。';this.g.journal.render();
+    }
   }
   yardLabel(){
     const el=document.getElementById('home-yard');
@@ -129,11 +143,15 @@ export class HomeUI{
     }
     this.garden.yard.sync();
     const nav=add(parent,'div','','home-switch');
-    const switchView=show=>()=>{this.showYard=show;this.garden.note='';refresh();};
-    button(nav,'家具与展品',switchView(false)).setAttribute('aria-pressed',String(!this.showYard));
-    const yard=button(nav,'',switchView(true));yard.id='home-yard';
-    yard.setAttribute('aria-pressed',String(!!this.showYard));this.yardLabel();
-    if(this.showYard){this.garden.render(parent);return;}
+    const f=c.restaurant.festival,mail=f.visits.some((n,i)=>n===2&&!f.claimed.includes(i));
+    for(const [key,name] of [['room','家具与展品'],['yard','庭院'],['diner','潮汐小馆'],['festival',mail?'节庆 · 有来信':'风铃岛节庆']]){
+      const tab=button(nav,name,()=>{this.section=key;this.garden.note=this.diner.note='';refresh();});
+      tab.id='home-'+key;tab.setAttribute('aria-pressed',String(this.section===key));
+    }
+    this.yardLabel();
+    if(this.section==='yard'){this.garden.render(parent);return;}
+    if(this.section==='diner'){this.diner.render(parent);return;}
+    if(this.section==='festival'){this.festDay=c.yard.today.day;renderFestival(parent,this);return;}
     add(parent,'h3','室内布置','equipment-heading');
     add(parent,'p','先选位置，再选家具。已摆出的家具会与所选位置互换。每摆一件每小时多收 1 贝。');
     const room=add(parent,'div','','home-room');

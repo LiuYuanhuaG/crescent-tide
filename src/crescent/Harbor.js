@@ -66,6 +66,10 @@ export class Harbor {
       this.run={mode,phase:'fish',spot:0,line:null,practice:null,index:0};
       return true;
     }
+    if(mode==='divecatch'){
+      this.run={mode,phase:'swim',site:route||'shallows',index:0};
+      return true;
+    }
     if(mode==='treasure'||mode==='island'){
       this.run={mode,phase:'explore',index:0,practice:null,rings:0,drift:0};
       return true;

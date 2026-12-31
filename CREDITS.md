@@ -22,6 +22,8 @@ The sardine, mackerel, and bream geometry, scale patterns, swimming deformation,
 instance motion vectors, and habitat simulation in `src/crescent/Fish*.js` are
 original additions for this build. They do not use upstream fishing/reef code,
 downloaded fish models, photographs, or textures. No additional asset license is required.
+The shrimp, crab, octopus and sea urchin meshes in `src/crescent/Invertebrates.js`
+and their journal illustrations in `src/crescent/FishingUI.js` are original procedural artwork.
 
 The first-person locomotion controller in `src/crescent/Player.js`, carried
 surfboard, pier ramp, inventory controls, and associated tests are original additions.
@@ -32,8 +34,7 @@ surfboard, pier ramp, inventory controls, and associated tests are original addi
 [HM08 base mesh](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj).
 The source file explicitly identifies its September 2020 release under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) and credits
-Data Collection AB, Joel Palmius and Jonas Hauquier. The original OBJ and
-source information are in `outputs/MakeHuman-HM08/`.
+Data Collection AB, Joel Palmius and Jonas Hauquier. The original OBJ is linked above.
 
 The game uses separate first-person arm and body meshes, adapted proportions,
 custom skin weights, wetsuit materials and procedural poses. The GLB contains

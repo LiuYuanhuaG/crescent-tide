@@ -263,6 +263,13 @@ class CrescentTide {
     window.addEventListener('keydown',e=>{
       if(this.voyage.dialog.open)return;
       if(this.journal.preview.open)return;
+      if(!$('settings').hidden&&!['KeyB','KeyL'].includes(e.code)){
+        if(e.code==='Escape'){
+          e.preventDefault();
+          if(!e.repeat)this.closeMenu();
+        }
+        return;
+      }
       if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
       if(e.target.closest?.('button')&&['Enter','Space'].includes(e.code)){
         if(e.repeat)e.preventDefault();
@@ -280,7 +287,6 @@ class CrescentTide {
       if(e.code==='KeyB'&&!this.paused&&!$('result').open){this.openBackpack();return;}
       if(e.code==='KeyL'&&!this.paused&&!$('result').open){this.openJournal(this.logTab);return;}
       if(this.paused&&e.code!=='Escape')return;
-      if(!$('settings').hidden&&e.code!=='Escape')return;
       if(slotMatch){e.preventDefault();this.selectSlot(Number(slotMatch[1])-1);return;}
       this.keys.add(e.code);
       if(e.code==='KeyR')this.restartCurrent();
@@ -293,7 +299,6 @@ class CrescentTide {
       if(e.code==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();this.requestPhoto();}
       if(e.code==='Escape'){
         if($('result').open){this.freeMode();return;}
-        if(!$('settings').hidden){$('settings').hidden=true;$('settings-open').setAttribute('aria-expanded','false');return;}
         if(this.photoMode&&!this.paused){this.toggleCamera();return;}
         if(this.paused)this.resume();else this.pause();
       }
@@ -304,6 +309,7 @@ class CrescentTide {
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&this.ready&&!this.paused)this.pause();});
     document.querySelectorAll('[data-control]').forEach(b=>{
       b.addEventListener('pointerdown',e=>{
+        if(!$('settings').hidden)return;
         e.preventDefault();b.setPointerCapture(e.pointerId);this.touch.add(b.dataset.control);
         if(b.dataset.control==='up'&&this.player.mode==='surf')this.jumpQueued=true;
       });
@@ -343,19 +349,38 @@ class CrescentTide {
     $('start-race').onclick=()=>this.openJournal('equipment');$('mode-race').onclick=()=>this.openJournal('equipment');
     $('mode-harbor').onclick=()=>this.openJournal('harbor');
     $('mode-free').onclick=()=>this.freeMode();$('restart').onclick=()=>this.restartRace();
-    $('pause').onclick=()=>this.pause();$('resume').onclick=()=>this.resume();
+    $('pause').onclick=$('menu-pause').onclick=()=>this.pause();$('resume').onclick=()=>this.resume();
     $('pause-dialog').addEventListener('cancel',e=>{e.preventDefault();this.resume();});
     $('quit-race').onclick=()=>this.freeMode();
     $('result').addEventListener('cancel',e=>{e.preventDefault();this.freeMode();});
     $('result-close').onclick=()=>this.freeMode();$('again').onclick=()=>this.restartRace();
-    $('reset-position').onclick=()=>this.restartCurrent();
+    $('reset-position').onclick=()=>{this.closeMenu();this.restartCurrent();};
     $('backpack-open').onclick=()=>this.openBackpack();
     $('station-interact').onclick=()=>this.interactStation();
     $('journal-open').onclick=()=>this.openJournal(this.logTab);
-    $('level-view').onclick=()=>{this.pitch=0;};
-    $('settings-open').onclick=()=>{this.unlockPointer();this.keys.clear();$('settings').hidden=!$('settings').hidden;$('settings-open').setAttribute('aria-expanded',!$('settings').hidden);};
-    $('settings-close').onclick=()=>{$('settings').hidden=true;$('settings-open').setAttribute('aria-expanded','false');};
+    $('level-view').onclick=()=>{this.closeMenu();this.pitch=0;};
+    $('settings-open').onclick=()=>$('settings').hidden?this.openMenu():this.closeMenu();
+    $('settings-close').onclick=()=>this.closeMenu();
+    const tabs=Array.from($('settings').querySelectorAll('[role=tab]'));
+    for(const tab of tabs){
+      tab.onclick=()=>this.setMenuTab(tab);
+      tab.onkeydown=e=>{
+        if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+        e.preventDefault();
+        const step=e.key==='ArrowLeft'?-1:1;
+        const next=tabs[(tabs.indexOf(tab)+step+tabs.length)%tabs.length];
+        this.setMenuTab(e.key==='Home'?tabs[0]:e.key==='End'?tabs.at(-1):next);
+      };
+    }
+    document.addEventListener('click',e=>{
+      if(!e.target.closest('#settings,#settings-open'))this.closeMenu();
+    });
     $('sound').onclick=()=>this.toggleSound();
+    $('fullscreen').hidden=!document.fullscreenEnabled;
+    document.addEventListener('fullscreenchange',()=>{
+      $('fullscreen').setAttribute('aria-pressed',!!document.fullscreenElement);
+      $('fullscreen-label').textContent=document.fullscreenElement?'退出全屏':'全屏';
+    });
     $('fullscreen').onclick=async()=>{
       try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{this.toast('当前窗口暂不支持全屏');}
     };
@@ -412,10 +437,35 @@ class CrescentTide {
     this.pitch=clamp(this.pitch-dy*sensitivity,-1.38,1.38);
   }
   unlockPointer(){if(document.pointerLockElement)document.exitPointerLock();}
+  setMenuTab(active){
+    for(const tab of $('settings').querySelectorAll('[role=tab]')){
+      tab.setAttribute('aria-selected',tab===active);
+      tab.tabIndex=tab===active?0:-1;
+      const panel=$(tab.getAttribute('aria-controls'));
+      panel.hidden=tab!==active;
+      if(tab===active)panel.scrollTop=0;
+    }
+    active.focus({preventScroll:true});
+  }
+  openMenu(){
+    this.unlockPointer();this.keys.clear();this.touch.clear();this.jumpQueued=false;
+    $('reset-label').textContent=this.freeSea?'返回起点':'重新开始';
+    $('settings').hidden=false;
+    $('settings-open').setAttribute('aria-expanded','true');
+    this.setMenuTab($('menu-settings-tab'));
+  }
+  closeMenu(){
+    if($('settings').hidden)return;
+    const focused=$('settings').contains(document.activeElement)||document.activeElement===$('settings-open');
+    $('settings').hidden=true;
+    $('settings-open').setAttribute('aria-expanded','false');
+    if(focused)this.engine.canvas.focus({preventScroll:true});
+  }
   toggleBoard(){
     this.useItem('board',this.inventory.activeItem==='board');
   }
   canEquip(id){
+    if(this.voyage.fishing.diveActive){this.toast('先收网回港，再切换装备');return false;}
     if(this.voyage.launch.active){this.toast('回港后可切换装备');return false;}
     if(this.voyage.fishing.active){this.toast('先收竿离开，再切换装备');return false;}
     if(id==='camera'&&!this.observations.data.started){this.toast('防水相机在栈桥观察站');return false;}
@@ -463,7 +513,7 @@ class CrescentTide {
   openBackpack(){
     if($('result').open||$('pause-dialog').open||$('journal').open)return;
     this.unlockPointer();this.keys.clear();this.touch.clear();
-    $('settings').hidden=true;$('settings-open').setAttribute('aria-expanded','false');
+    this.closeMenu();
     this.paused=true;this.race.pause();
     this.inventory.cameraOwned=this.observations.data.started;
     this.backpack.render();
@@ -475,11 +525,11 @@ class CrescentTide {
     this.syncEquipment();
     this.engine.canvas.focus({preventScroll:true});
   }
-  get logTab(){return this.voyage.launch.active?'launch':this.voyage.fishing.active?'fishing':'records';}
+  get logTab(){return this.voyage.launch.active?'launch':this.voyage.fishing.active||this.voyage.fishing.diveActive?'fishing':'records';}
   openJournal(tab='records'){
     if($('result').open||$('pause-dialog').open||$('backpack').open)return;
     this.unlockPointer();this.keys.clear();this.touch.clear();
-    $('settings').hidden=true;$('settings-open').setAttribute('aria-expanded','false');
+    this.closeMenu();
     this.paused=true;this.race.pause();
     this.journal.tab=tab;this.journal.render();$('journal').scrollTop=0;
     if(!$('journal').open)$('journal').showModal();
@@ -580,12 +630,13 @@ class CrescentTide {
     this.lastHeightVersion=-1;this.verticalSpeed=0;this.syncEquipment();
   }
   restartRace(){this.startRace({practice:this.race.practice,route:this.race.route});}
-  get canUseCamera(){return this.race.state==='free'&&!['sprint','carve','fishing','launch'].includes(this.harbor.run?.mode);}
+  get canUseCamera(){return this.race.state==='free'&&!['sprint','carve','fishing','divecatch','launch'].includes(this.harbor.run?.mode);}
   restartCurrent(){
     const r=this.harbor.run;
     if(r?.mode==='treasure')this.voyage.hunt.resume(true);
     else if(this.voyage.launch.active)this.voyage.launch.start(r.call,r.firstSite);
     else if(r?.mode==='fishing')this.voyage.fishing.start(r.spot);
+    else if(r?.mode==='divecatch')this.voyage.fishing.startDive(r.site);
     else if(r?.mode==='island')this.voyage.island.start();
     else if(r)this.voyage.start(r.mode,r.route||'near',r.practice);
     else if(this.race.state==='racing')this.restartRace();
@@ -618,7 +669,11 @@ class CrescentTide {
   }
   freeMode(){
     this.tricks.reset();this.jumpQueued=false;
-    const leaveBoat=this.voyage.launch.active;
+    const leaveBoat=this.voyage.launch.active||this.voyage.fishing.diveActive;
+    if(this.voyage.fishing.diveActive){
+      this.marineLife.simulation.caught=null;
+      this.voyage.fishing.dive.leave();
+    }
     this.harbor.run=null;this.setVoyageWeather(null);
     if(leaveBoat)this.resetPosition(false,{x:96,z:12,yaw:0});
     this.race.reset();this.paused=false;
@@ -637,6 +692,10 @@ class CrescentTide {
     $('dive-home').hidden=!diving;
     $('interface').dataset.fishing=String(this.voyage.fishing.active);
     $('fishing-panel').hidden=!this.voyage.fishing.active;
+    const net=this.voyage.fishing.diveActive;
+    $('interface').dataset.divecatch=String(net);
+    $('dive-panel').hidden=!net;
+    $('net-target').hidden=true;
     $('interface').dataset.freestyle=String(this.race.route==='freestyle');
     const current=race?'mode-race':this.harbor.run?'mode-harbor':'mode-free';
     for(const id of ['mode-free','mode-harbor','mode-race']){
@@ -653,6 +712,7 @@ class CrescentTide {
   }
   pause(){
     if(this.paused||$('result').open)return;
+    this.closeMenu();
     this.paused=true;this.race.pause();this.keys.clear();this.touch.clear();this.unlockPointer();$('pause-dialog').showModal();
   }
   resume(){this.paused=false;this.race.resume();if($('pause-dialog').open)$('pause-dialog').close();this.keys.clear();}
@@ -719,7 +779,7 @@ class CrescentTide {
       turn:surf?(this.tricks.airborne?0:Number(left)-Number(right)):arrowTurn,
       fast:shift||(surf&&this.keys.has('Space')),up:space,
       down:this.keys.has('ControlLeft')||this.keys.has('ControlRight')||this.keys.has('KeyC')||this.touch.has('down'),
-      pitch:this.pitch,
+      pitch:this.pitch,swimScale:this.voyage.fishing.dive.run?.swimScale,
     },q);
     if(this.canTrick){
       const trick=this.tricks.update(dt,this.player,Number(left)-Number(right),
@@ -763,6 +823,7 @@ class CrescentTide {
     }
     $('race-progress').style.width='100%';$('checkpoint-label').textContent=freestyle?'自由式结束':'全部浮标已通过';$('gate-distance').textContent='';
     if(this.race.record)try{localStorage.setItem('crescent-tide-best-v1',String(this.race.best));}catch{}
+    this.closeMenu();
     $('result').showModal();
   }
   waterSample(){
@@ -1105,7 +1166,8 @@ class CrescentTide {
       }catch{this.toast('当前窗口无法开启声音');return;}
     }
     await this.audio.ctx.resume();this.soundOn=!this.soundOn;
-    setIcon($('sound'),this.soundOn?'volume-2':'volume-x');$('sound').setAttribute('aria-label',this.soundOn?'关闭海浪声音':'开启海浪声音');
+    setIcon($('sound-icon'),this.soundOn?'volume-2':'volume-x');
+    $('sound-state').textContent=this.soundOn?'开':'关';
     $('sound').setAttribute('aria-pressed',this.soundOn);
   }
   chime(frequency){

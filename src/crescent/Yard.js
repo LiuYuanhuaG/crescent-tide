@@ -10,7 +10,7 @@ export const GUESTS=[
 ];
 export const TASKS=[
   {id:'pick',name:'收获 2 次',goal:2,pay:4},
-  {id:'fish',name:'钓起 1 条鱼',goal:1,pay:6},
+  {id:'fish',name:'捕获 1 条鱼',goal:1,pay:6},
   {id:'trip',name:'远航开箱 1 次',goal:1,pay:8},
 ];
 export const TIERS=[
@@ -46,7 +46,9 @@ export function readYard(raw,level=0){
     if(i>=level||!valid(p?.crop)||!count(p.end,Number.MAX_SAFE_INTEGER))return null;
     return {crop:p.crop,end:p.end,watered:p.watered===true};
   });
-  return {plots,today,stock:CROPS.map((_,i)=>count(d?.stock?.[i],1e9)),bond:count(d?.bond,18),
+  const stock=CROPS.map((_,i)=>count(d?.stock?.[i],1e9));
+  if(!level&&raw?.box!==undefined)stock[0]=count(raw?.stock?.[0],1e9);
+  return {plots,today,stock,box:count(raw?.box,Number.MAX_SAFE_INTEGER),bond:count(d?.bond,18),
     stamps:GUESTS.map((_,i)=>!!d&&d.stamps?.[i]===true)};
 }
 export class Yard{
@@ -60,6 +62,7 @@ export class Yard{
     if(!this.level||day<=d.today.day)return false;
     const pool=GUESTS.map((_,i)=>i).filter(i=>i!==d.today.guest);
     d.today=daily(day,pool[Math.floor(this.random()*pool.length)]);
+    this.island.restaurant.rollWeek(day);
     if(persist)this.island.save();
     return true;
   }
@@ -71,6 +74,13 @@ export class Yard{
     if(task&&p[id]<task.goal)p[id]++;
   }
   save(){this.island.save();return true;}
+  tendBox(){
+    const d=this.data,now=this.clock();
+    if(!d.box)d.box=now+20000;
+    else if(now>=d.box){d.box=0;d.stock[0]++;}
+    else return false;
+    return this.save();
+  }
   plant(i,crop){
     if(!valid(i)||i>=this.level||!valid(crop)||this.data.plots[i])return false;
     this.data.plots[i]={crop,end:this.clock()+CROPS[crop].ms,watered:false};return this.save();

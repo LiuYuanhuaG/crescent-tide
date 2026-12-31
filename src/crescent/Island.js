@@ -3,6 +3,8 @@ import {readFishery} from './Fishing.js';
 import {readLaunch} from './Launch.js';
 import {readHome,LEVELS} from './Home.js';
 import {Yard,readYard} from './Yard.js';
+import {Restaurant,readRestaurant,RESTAURANT_LEVELS} from './Restaurant.js';
+import {readDive} from './DiveCatch.js';
 
 export const ISLAND_KEY='crescent-tide-island-v1';
 export const CAMP={x:14,z:176,name:'风铃岛 · 工作台'};
@@ -38,10 +40,12 @@ const different=(last,rand)=>pick([0,1,2].filter(i=>i!==last),rand);
 export class Island {
   constructor(storage,rand=Math.random){
     this.storage=storage;this.rand=rand;
-    this.data={version:1,trips:0,wood:0,misses:0,streak:0,best:0,built:[],gems:[],lit:null,last:null,trip:null,fishery:readFishery(),launch:readLaunch()};
+    this.data={version:1,trips:0,wood:0,misses:0,streak:0,best:0,built:[],gems:[],lit:null,last:null,trip:null,fishery:readFishery(),launch:readLaunch(),dive:readDive()};
     this.data.home=readHome();
     this.data.yard=readYard();
+    this.data.restaurant=readRestaurant();
     this.yard=new Yard(this);
+    this.restaurant=new Restaurant(this);
     this.warning=false;
     try{
       const raw=JSON.parse(storage?.getItem(ISLAND_KEY)||'null');
@@ -50,6 +54,7 @@ export class Island {
       const d=this.data;
       d.fishery=readFishery(raw.fishery);
       d.launch=readLaunch(raw.launch);
+      d.dive=readDive(raw.dive,d.fishery.log);
       d.trips=count(raw.trips);
       d.best=Math.min(d.trips,count(raw.best));
       d.streak=Math.min(d.best,count(raw.streak));
@@ -64,6 +69,8 @@ export class Island {
       d.home=readHome(raw.home,d,budget);
       d.yard=readYard(raw.yard,d.home.level);
       for(const plan of LEVELS.slice(0,d.home.level))budget-=plan.wood;
+      d.restaurant=readRestaurant(raw.restaurant,d,budget);
+      for(const plan of RESTAURANT_LEVELS.slice(1,d.restaurant.level+1))budget-=plan.wood;
       d.wood=Math.min(budget,count(raw.wood));
       const valid=t=>t&&index(t.event)&&index(t.site)&&index(t.route)&&index(t.gem);
       if(valid(raw.last))d.last=this.fields(raw.last);
